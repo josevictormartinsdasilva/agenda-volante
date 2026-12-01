@@ -53,7 +53,9 @@ Numa VPS, com HTTPS automático pelo Caddy, o arquivo é outro:
 `docker compose -f docker-compose.prod.yml up -d --build`. Ele só publica as portas 80 e
 443, liga o cookie seguro e recusa subir sem `DOMINIO` e `POSTGRES_PASSWORD` no `.env`.
 Roteiro completo (VPS, firewall, DNS, primeira conta, atualização) em
-[`docs/deploy.md`](docs/deploy.md). O backup automático ainda não existe (etapa 6b).
+[`docs/deploy.md`](docs/deploy.md). Um serviço `backup` copia o banco todo dia e guarda
+as cópias por 14 dias; a restauração é um script (`deploy/restaurar.sh`) que a CI exercita
+a cada push.
 
 ### Experimente o fluxo principal
 
@@ -257,6 +259,11 @@ Fluxo principal (contrato completo em [`docs/openapi.yaml`](docs/openapi.yaml)):
 - **Deploy:** VPS com o `docker-compose.prod.yml` e o Caddy na frente (HTTPS automático,
   HSTS); só o proxy publica portas, e a CI sobe essa stack para conferir. ADR em
   [`docs/adr/0008-deploy-em-vps-com-compose-e-caddy.md`](docs/adr/0008-deploy-em-vps-com-compose-e-caddy.md).
+
+- **Backup:** um serviço do Compose de produção com a imagem do próprio Postgres copia o
+  banco ao subir e a cada 24 h, confere cada cópia antes de aceitá-la e fica `unhealthy`
+  se a mais nova passar de 26 h; a CI copia, restaura e confere os dados. ADR em
+  [`docs/adr/0009-backup-do-banco-em-servico-do-compose.md`](docs/adr/0009-backup-do-banco-em-servico-do-compose.md).
 
 ## Estrutura
 

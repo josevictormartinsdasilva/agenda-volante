@@ -79,6 +79,8 @@ jobs:
     env:
       DOMINIO: localhost
       POSTGRES_PASSWORD: senha_ficticia_ci
+      # Como na VPS (docs/deploy.md): o deploy/restaurar.sh chama `docker compose` sem -f.
+      COMPOSE_FILE: docker-compose.prod.yml
     steps:
       - uses: actions/checkout@v4
 
@@ -112,6 +114,47 @@ jobs:
           done
           test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/metrics)" = 404
 
+      # O --wait da subida já esperou o serviço backup ficar healthy, o que só acontece
+      # com uma cópia de menos de 26 horas no volume.
+      - name: Backup fez a cópia ao subir, legível só pelo dono
+        run: |
+          docker compose exec -T backup sh -c 'ls -l /backups'
+          arquivo=$(docker compose exec -T backup sh -c 'ls -t /backups/agenda-*.dump | head -1')
+          test "$(docker compose exec -T backup stat -c %a "$arquivo")" = 600
+
+      # Restaura de verdade: a conta criada depois da cópia tem que sumir, e a de antes
+      # tem que voltar a entrar pela API.
+      - name: Restauração devolve o banco ao estado da cópia
+        run: |
+          conta() {
+            curl -fsk -X POST https://localhost/alunos -H 'content-type: application/json' \
+              -d "{\"nome\":\"Aluno $1\",\"email\":\"$1@exemplo.com\",\"senha\":\"senha-ficticia-ci\"}"
+          }
+          emails() {
+            docker compose exec -T db psql -U agenda -d agenda -tAc 'select email from "Usuario" order by email' | tr '\n' ' '
+          }
+          conta antes
+          docker compose exec -T backup sh /usr/local/bin/backup.sh agora
+          arquivo=$(docker compose exec -T backup sh -c 'ls -t /backups/agenda-*.dump | head -1')
+          docker compose cp "backup:$arquivo" copia.dump
+          conta depois
+          echo "antes de restaurar: $(emails)"
+
+          echo RESTAURAR | sh deploy/restaurar.sh copia.dump
+
+          depois_da_restauracao=$(emails)
+          echo "depois de restaurar: $depois_da_restauracao"
+          test "$depois_da_restauracao" = "antes@exemplo.com "
+          curl -fsk --retry 10 --retry-all-errors --retry-delay 2 https://localhost/ready
+          curl -fsk -X POST https://localhost/sessoes -H 'content-type: application/json' \
+            -d '{"email":"antes@exemplo.com","senha":"senha-ficticia-ci"}' > /dev/null
+
+      - name: Restauração recusa sem a confirmação e não mexe no banco
+        run: |
+          if echo nao | sh deploy/restaurar.sh copia.dump; then
+            echo "restaurou sem a confirmação"; exit 1
+          fi
+
       - name: docker stop encerra a API sem precisar de SIGKILL
         run: |
           docker compose -f docker-compose.prod.yml stop -t 10 api
@@ -119,6 +162,13 @@ jobs:
           echo "código de saída da API: $codigo"
           test "$codigo" != 137
           docker compose -f docker-compose.prod.yml logs api | grep 'encerrando a aplicação'
+
+      - name: docker stop encerra o backup sem precisar de SIGKILL
+        run: |
+          docker compose stop -t 10 backup
+          codigo=$(docker inspect --format '{{.State.ExitCode}}' "$(docker compose ps -aq backup)")
+          echo "código de saída do backup: $codigo"
+          test "$codigo" = 0
 
       - name: Logs em caso de falha
         if: failure()
