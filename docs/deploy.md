@@ -7,13 +7,14 @@ Roteiro para pôr o Agenda Volante no ar com HTTPS, num servidor só, com o
 ```
 internet ──80/443──▶ proxy (Caddy, HTTPS) ──3000──▶ api ──5432──▶ db
                                                      └── 9100 (/metrics, só rede interna)
+                                                     backup ──5432──▶ db  (volume "backups")
 ```
 
-Só o Caddy publica portas. API, banco e métricas ficam na rede interna do Compose.
+Só o Caddy publica portas. API, banco, métricas e backup ficam na rede interna do Compose.
 
-> **Backup:** a cópia automática do banco é a etapa 6b, ainda pendente. Até lá, faça a
-> cópia manual da seção [Cópia manual do banco](#cópia-manual-do-banco) antes de cada
-> atualização e não use o sistema com alunos reais.
+> **Backup:** o serviço `backup` copia o banco todo dia e guarda as cópias por 14 dias,
+> **dentro da VPS**. Se a VPS se perder, as cópias vão junto: traga uma para fora de tempos
+> em tempos, como em [Backup e restauração](#backup-e-restauração).
 
 ## 1. O que contratar
 
@@ -81,16 +82,17 @@ Edite o `.env` e defina pelo menos:
 |---|---|
 | `DOMINIO` | o domínio do passo 3, sem `https://` |
 | `POSTGRES_PASSWORD` | gere com `openssl rand -hex 32` (hexadecimal: `/`, `+` e `=` do base64 quebrariam a `DATABASE_URL`) |
-| `COMPOSE_FILE` | `docker-compose.prod.yml`, para que todo `docker compose` neste servidor use o arquivo de produção sem precisar do `-f` |
+| `COMPOSE_FILE` | `docker-compose.prod.yml`, para que todo `docker compose` neste servidor use o arquivo de produção sem precisar do `-f` (o `deploy/restaurar.sh` conta com isso) |
 
-Os demais (regras de negócio, duração da sessão) têm padrão; veja o `.env.example`.
+Os demais (regras de negócio, duração da sessão, `BACKUP_RETENCAO_DIAS`) têm padrão; veja
+o `.env.example`.
 Sem `DOMINIO` ou `POSTGRES_PASSWORD`, o Compose recusa subir e diz qual falta.
 
 ## 5. Subir
 
 ```bash
 docker compose up -d --build
-docker compose ps        # api "healthy"; proxy e db "running"
+docker compose ps        # api e backup "healthy"; proxy e db "running"
 curl https://agenda.seudominio.com.br/health
 # {"status":"ok"}
 ```
@@ -119,9 +121,11 @@ docker compose logs -f api      # logs da API (JSON, um por requisição)
 docker compose restart api      # reiniciar só a API
 ```
 
-**Atualizar para uma versão nova:** faça antes a cópia manual do banco (abaixo), depois
+**Atualizar para uma versão nova:** faça antes uma cópia do banco, para poder voltar se
+a migration nova der errado:
 
 ```bash
+docker compose exec backup sh /usr/local/bin/backup.sh agora
 git pull
 docker compose up -d --build
 ```
@@ -133,25 +137,68 @@ do horário das aulas.
 **Métricas** (porta interna, de dentro do servidor):
 `docker compose exec api wget -qO- http://127.0.0.1:9100/metrics`.
 
-### Cópia manual do banco
+## Backup e restauração
 
-Paliativo até a etapa 6b. Gera um arquivo no formato do `pg_dump` e o traz para o seu
-computador, fora da VPS (uma cópia que fica só na VPS some junto com ela):
+O porquê das escolhas está no [ADR 0009](adr/0009-backup-do-banco-em-servico-do-compose.md).
+O job `producao` da CI faz uma cópia, restaura e confere os dados a cada push.
+
+**Como funciona.** O serviço `backup` faz uma cópia (`pg_dump`, formato custom) ao subir e
+depois a cada 24 horas, no volume `backups`, com nome em UTC
+(`agenda-2026-12-01T030000Z.dump`). Cópias com mais de `BACKUP_RETENCAO_DIAS` dias
+(padrão 14) são apagadas, mas só depois de uma cópia nova dar certo.
+
+**Conferir.** `docker compose ps` mostra o `backup` como `healthy` enquanto a cópia mais
+nova tiver menos de 26 horas; `unhealthy` quer dizer que o backup está falhando:
+
+```bash
+docker compose ps backup
+docker compose logs backup                       # "cópia gravada" ou "a cópia FALHOU"
+docker compose exec backup ls -lh /backups       # as cópias guardadas
+```
+
+**Cópia na hora** (antes de atualizar, por exemplo):
+`docker compose exec backup sh /usr/local/bin/backup.sh agora`.
+
+**Tirar uma cópia da VPS.** As cópias do volume somem se a VPS se perder. Uma vez por
+semana, pelo menos, traga a mais nova para o seu computador:
 
 ```bash
 # na VPS
-docker compose exec -T db pg_dump -U agenda -Fc agenda > agenda-$(date +%F).dump
+docker compose exec backup ls -t /backups        # a primeira é a mais nova
+docker compose cp backup:/backups/<arquivo> .
 # no seu computador
-scp deploy@<ip-da-vps>:agenda-volante/agenda-*.dump .
+scp deploy@<ip-da-vps>:agenda-volante/<arquivo> .
+# na VPS, depois de conferir que chegou
+rm <arquivo>
 ```
 
-O arquivo tem dados pessoais dos alunos: guarde num lugar protegido e apague as cópias
-antigas.
+O arquivo tem dados pessoais dos alunos: guarde num lugar protegido (disco criptografado)
+e apague as cópias antigas, como a retenção faz na VPS. O `.gitignore` ignora `*.dump`
+para nenhuma cópia ir parar no repositório.
+
+**Restaurar.** Apaga o banco atual e põe no lugar o conteúdo da cópia. O script pede que
+você digite `RESTAURAR`, confere o arquivo, faz antes uma cópia do estado atual (para
+desfazer, se o arquivo for o errado), para a API, restaura numa transação só (se falhar
+no meio, nada muda) e sobe a API de novo:
+
+```bash
+# uma cópia que está no volume: traga para a pasta do projeto antes
+docker compose cp backup:/backups/<arquivo> .
+sh deploy/restaurar.sh <arquivo>
+```
+
+Numa VPS nova (a antiga se perdeu): siga os passos 2 a 5, mande a cópia do seu computador
+com `scp` para a pasta do projeto e rode o mesmo `restaurar.sh`. A API aplica, ao subir, as
+migrations que forem mais novas que a cópia.
+
+> **Conta excluída volta com a restauração.** Uma cópia de antes de um aluno excluir a
+> conta ainda tem o nome e o e-mail dele. Depois de restaurar, confira se alguém excluiu a
+> conta nesse intervalo e exclua de novo ([`lgpd.md`](lgpd.md)).
 
 ## O que este roteiro ainda não cobre
 
-- Backup automático, com retenção e restauração testada: etapa 6b.
-- Cópia do backup para fora da VPS (storage externo): depende de escolher um provedor.
+- Cópia automática do backup para fora da VPS (storage externo): depende de escolher um
+  provedor; por ora, é a cópia semanal à mão descrita acima.
 - Monitoramento e alerta de queda: o `healthcheck` reinicia a API, mas ninguém é avisado.
 - Atualização sem tempo fora do ar: exigiria duas instâncias da API e o limite de login
   compartilhado (ADR 0004).

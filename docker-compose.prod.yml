@@ -83,7 +83,39 @@ services:
       retries: 10
     logging: *log
 
+  # Cópia do banco ao subir e depois a cada 24 h, guardada por BACKUP_RETENCAO_DIAS dias
+  # no volume "backups" (ADR 0009). Restauração: deploy/restaurar.sh e docs/deploy.md.
+  # O volume fica na própria VPS: tirar uma cópia de lá de tempos em tempos é com o operador.
+  backup:
+    # Mesma imagem do banco: o pg_dump sempre tem a versão do servidor.
+    image: postgres:17-alpine
+    restart: unless-stopped
+    entrypoint: ["sh", "/usr/local/bin/backup.sh"]
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-agenda}
+      PGPASSWORD: "${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}"
+      PGDATABASE: ${POSTGRES_DB:-agenda}
+      BACKUP_RETENCAO_DIAS: ${BACKUP_RETENCAO_DIAS:-14}
+    volumes:
+      - ./deploy/backup.sh:/usr/local/bin/backup.sh:ro
+      - backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+    # "unhealthy" quando a cópia mais nova passa de 26 horas (24 h mais folga): é assim
+    # que uma falha do backup aparece no `docker compose ps`.
+    healthcheck:
+      test: ["CMD-SHELL", "find /backups -name 'agenda-*.dump' -mmin -1560 | grep -q ."]
+      interval: 5m
+      timeout: 5s
+      retries: 1
+      start_period: 1m
+      start_interval: 2s
+    logging: *log
+
 volumes:
   dbdata:
+  backups:
   caddy_data:
   caddy_config:

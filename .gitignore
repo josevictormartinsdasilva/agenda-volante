@@ -4,3 +4,6 @@ coverage/
 .env
 *.log
 .claude/settings.local.json
+
+# Cópias do banco trazidas da VPS: têm dados pessoais (docs/deploy.md)
+*.dump

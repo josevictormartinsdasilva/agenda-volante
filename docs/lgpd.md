@@ -51,6 +51,7 @@ ele precisa de base própria antes de ser implementado.
 | Sessão | Expira em `SESSAO_DURACAO_HORAS` (padrão 7 dias) ou no logout | Implementado. A sessão vencida é recusada e apagada no uso, e uma tarefa apaga as demais a cada hora |
 | Conta, nome e e-mail | Enquanto o aluno quiser | Implementado: o aluno exclui a conta (`DELETE /conta`); e-mail, senha e sessões são apagados e o nome é substituído por "Aluno removido" |
 | Aulas e saldo | A definir com o instrutor (histórico das aulas dadas) | **Falta** definir |
+| Cópias de backup | `BACKUP_RETENCAO_DIAS` (padrão 14 dias) na VPS; as trazidas para fora, apagadas pelo operador no mesmo prazo | Implementado na VPS (ADR 0009). Uma conta excluída continua nas cópias até elas vencerem; se uma cópia antiga for restaurada, a exclusão precisa ser refeita ([`deploy.md`](deploy.md)) |
 
 ## Direitos do titular
 
@@ -74,12 +75,15 @@ direto no banco. Isso serve para um piloto pequeno, não para vender o sistema.
 - `/metrics` fora da porta pública: só a rede interna alcança.
 - Em produção, só HTTPS (Caddy, com HSTS); banco e métricas não são alcançáveis de fora da
   VPS (ADR 0008).
-- **Falta:** backup do banco (etapa 6b) e um plano de resposta a incidente.
+- Backup diário do banco, com arquivos legíveis só pelo dono, sem porta exposta e
+  restauração testada na CI (ADR 0009).
+- **Falta:** cópia automática do backup para fora da VPS e um plano de resposta a
+  incidente.
 
 ## Antes de usar com alunos reais
 
 1. Validar a base legal e este documento.
 2. Escrever o aviso de privacidade que o aluno lê ao criar a conta.
-3. Subir com o `docker-compose.prod.yml` (HTTPS e `TRUST_PROXY=true` já vêm nele) e ter
-   o backup do banco funcionando (etapa 6b).
+3. Subir com o `docker-compose.prod.yml` (HTTPS, `TRUST_PROXY=true` e o backup diário já
+   vêm nele) e combinar onde fica a cópia semanal tirada da VPS.
 4. Definir com o instrutor o prazo de guarda do histórico de aulas.
