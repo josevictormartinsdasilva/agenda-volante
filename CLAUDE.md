@@ -32,7 +32,7 @@ com medição.
 
 Node.js 22, TypeScript (strict, ESM/NodeNext), Fastify 5 (logger = pino),
 Vitest + coverage v8, ESLint 9 (flat config), PostgreSQL 17 via Docker Compose.
-Prisma 6 (Repository como Database Pattern), prom-client, Spectral, k6.
+Prisma 7 (Repository como Database Pattern, com `@prisma/adapter-pg`), prom-client, Spectral, k6.
 
 ## Comandos
 
