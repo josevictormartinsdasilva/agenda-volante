@@ -1,3 +1,4 @@
+import { NOME_DE_ALUNO_REMOVIDO } from './autenticacao.js';
 import { cancelarAula, reservarAula } from '../domain/agenda.js';
 import {
   AlunoNaoEncontrado,
@@ -71,9 +72,15 @@ export interface CasosDeUso {
 export function criarCasosDeUso(dep: Dependencias): CasosDeUso {
   const { repositorios: repos } = dep;
 
+  const ehRemovido = (aluno: Aluno, temConta: boolean) =>
+    aluno.nome === NOME_DE_ALUNO_REMOVIDO && !temConta;
+
   async function exigirAluno(alunoId: string): Promise<Aluno> {
     const aluno = await repos.alunos.buscarPorId(alunoId);
     if (!aluno) throw new AlunoNaoEncontrado();
+    if (aluno.nome === NOME_DE_ALUNO_REMOVIDO && !(await repos.usuarios.buscarPorAluno(aluno.id))) {
+      throw new AlunoNaoEncontrado();
+    }
     return aluno;
   }
 
@@ -91,11 +98,13 @@ export function criarCasosDeUso(dep: Dependencias): CasosDeUso {
       ]);
       const emailPorAluno = new Map(contas.map((conta) => [conta.alunoId, conta.email]));
       const saldoPorAluno = new Map(pacotes.map((pacote) => [pacote.alunoId, pacote.saldo]));
-      return alunos.map((aluno) => ({
-        ...aluno,
-        email: emailPorAluno.get(aluno.id) ?? null,
-        saldo: saldoPorAluno.get(aluno.id) ?? 0,
-      }));
+      return alunos
+        .filter((aluno) => !ehRemovido(aluno, emailPorAluno.has(aluno.id)))
+        .map((aluno) => ({
+          ...aluno,
+          email: emailPorAluno.get(aluno.id) ?? null,
+          saldo: saldoPorAluno.get(aluno.id) ?? 0,
+        }));
     },
 
     async registrarPacote(alunoId, quantidade) {

@@ -1,5 +1,6 @@
 import {
   AulaJaCancelada,
+  CancelamentoNoPassado,
   HorarioForaDaGrade,
   HorarioIndisponivel,
   HorarioNoPassado,
@@ -73,6 +74,7 @@ export function cancelarAula(
   politica: PoliticaDeCancelamento,
 ): { aula: Aula; pacote: Pacote; creditoDevolvido: boolean } {
   if (pedido.aula.status === 'cancelada') throw new AulaJaCancelada();
+  if (pedido.aula.inicio.getTime() <= pedido.agora.getTime()) throw new CancelamentoNoPassado();
 
   const creditoDevolvido = politica.devolveCredito(pedido.aula.inicio, pedido.agora);
 

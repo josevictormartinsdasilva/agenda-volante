@@ -58,6 +58,12 @@ export function buildApp(
     trustProxy: config.trustProxy ?? false,
   });
   app.setErrorHandler(tratarErro);
+  // Respostas da API carregam dados privados/dinâmicos: não ficam em cache nem sofrem sniffing.
+  // Arquivos estáticos definem o próprio cache-control antes deste hook.
+  app.addHook('onSend', async (_req, res) => {
+    if (!res.hasHeader('x-content-type-options')) res.header('x-content-type-options', 'nosniff');
+    if (!res.hasHeader('cache-control')) res.header('cache-control', 'no-store');
+  });
   instrumentar(app, opcoes.registroDeMetricas ?? new Registry());
   app.register(healthRoutes(opcoes.verificarArmazenamento ?? (async () => {})));
   // Declarar a propriedade antes mantém o formato do objeto de requisição estável.

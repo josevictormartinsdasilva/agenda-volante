@@ -41,6 +41,21 @@ describe('interface web servida pela API', () => {
       expect((await app.inject({ method: 'GET', url })).statusCode).toBe(404);
     }
   });
+
+  it('rotas da API respondem com Cache-Control: no-store e X-Content-Type-Options: nosniff', async () => {
+    const teste = criarApp();
+    app = teste.app;
+    const instrutor = await teste.comoInstrutor();
+
+    const saude = await app.inject({ method: 'GET', url: '/health' });
+    const alunos = await app.inject({ method: 'GET', url: '/alunos', headers: instrutor });
+    const semLogin = await app.inject({ method: 'GET', url: '/alunos' });
+
+    for (const resposta of [saude, alunos, semLogin]) {
+      expect(resposta.headers['cache-control']).toBe('no-store');
+      expect(resposta.headers['x-content-type-options']).toBe('nosniff');
+    }
+  });
 });
 
 describe('sessão por cookie (navegador)', () => {

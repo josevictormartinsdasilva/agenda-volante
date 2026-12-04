@@ -25,17 +25,35 @@ const telasPublicas = {
 /** @type {Record<string, Record<string, () => Promise<Filho[]>>>} */
 const telasPorPapel = { aluno: telasDoAluno, instrutor: telasDoInstrutor };
 
+/** Contador sequencial para ignorar respostas de navegações antigas (corrida). */
+let navegacaoAtual = 0;
+
 /** A tela do administrador ainda não existe: ele usa a API. */
 async function telaAdmin() {
+  const erro = el('p', { class: 'erro', role: 'alert' });
+  async function sair() {
+    erro.textContent = '';
+    try {
+      await api.chamar('DELETE', '/sessoes/atual');
+      irPara('#/entrar');
+    } catch (falha) {
+      if (falha instanceof ErroDaApi && falha.status === 401) {
+        irPara('#/entrar');
+        return;
+      }
+      erro.textContent = mensagemDe(falha);
+    }
+  }
   return [
     el('h1', {}, 'Administrador'),
     el('p', {}, 'A interface do administrador ainda não existe. Cadastre instrutores pela API (POST /instrutores).'),
+    erro,
     el(
       'button',
       {
         type: 'button',
         class: 'secundario',
-        onclick: () => void api.chamar('DELETE', '/sessoes/atual').then(() => irPara('#/entrar')),
+        onclick: () => void sair(),
       },
       'Sair',
     ),
@@ -51,12 +69,14 @@ async function telasDaSessao() {
 }
 
 async function mostrar() {
+  const id = ++navegacaoAtual;
   const aviso = estado.aviso;
   estado.aviso = '';
   try {
     let tela = telasPublicas[location.hash];
     if (!tela) {
       const { telas, inicio } = await telasDaSessao();
+      if (id !== navegacaoAtual) return;
       tela = telas[location.hash];
       if (!tela) {
         // Endereço vazio ou de outro papel: vai para o início de quem está logado.
@@ -66,6 +86,7 @@ async function mostrar() {
       }
     }
     const conteudo = await tela();
+    if (id !== navegacaoAtual) return;
     raiz.replaceChildren(
       ...[aviso && el('p', { class: 'aviso', role: 'status' }, aviso), ...conteudo].filter(
         (filho) => filho !== null && filho !== undefined && filho !== false,
@@ -73,6 +94,7 @@ async function mostrar() {
     );
     window.scrollTo(0, 0);
   } catch (falha) {
+    if (id !== navegacaoAtual) return;
     if (falha instanceof ErroDaApi && falha.status === 401) {
       estado.aviso = aviso;
       irPara('#/entrar');

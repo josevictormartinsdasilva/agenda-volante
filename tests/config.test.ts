@@ -93,5 +93,14 @@ describe('carregarConfig', () => {
 
   it('falha cedo com valor inválido, em vez de subir com configuração errada', () => {
     expect(() => carregarConfig({ PORT: 'abc' })).toThrow(/PORT inválida/);
+    expect(() => carregarConfig({ DURACAO_AULA_MINUTOS: '0' })).toThrow(
+      /DURACAO_AULA_MINUTOS inválida/,
+    );
+    expect(() => carregarConfig({ DURACAO_AULA_MINUTOS: '61' })).toThrow(
+      /DURACAO_AULA_MINUTOS inválida/,
+    );
+    expect(() => carregarConfig({ SESSAO_DURACAO_HORAS: '0' })).toThrow(
+      /SESSAO_DURACAO_HORAS inválida/,
+    );
   });
 });

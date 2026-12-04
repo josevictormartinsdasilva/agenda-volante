@@ -60,13 +60,22 @@ export function contratoDeRepositorios(
       expect((await repos.alunos.listar()).map((a) => a.nome)).toEqual(['Ana', 'Bia', 'Zeca']);
     });
 
-    it('usuário: guarda, busca por e-mail e lista por papel', async () => {
+    it('usuário: guarda, busca por e-mail e lista por papel em ordem de e-mail', async () => {
+      await repos.alunos.salvar({ id: 'zeca', nome: 'Zeca' });
+      const contaDoZeca: Usuario = {
+        id: 'u-zeca',
+        email: 'zeca@exemplo.com',
+        senhaHash: 'hash-zeca',
+        papel: 'aluno',
+        alunoId: 'zeca',
+      };
+      await repos.usuarios.criar(contaDoZeca);
       await repos.usuarios.criar(CONTA_DA_ANA);
       await repos.usuarios.criar(CONTA_DO_INSTRUTOR);
 
       expect(await repos.usuarios.buscarPorEmail('ana@exemplo.com')).toEqual(CONTA_DA_ANA);
       expect(await repos.usuarios.buscarPorEmail('ninguem@exemplo.com')).toBeUndefined();
-      expect(await repos.usuarios.listarPorPapel('aluno')).toEqual([CONTA_DA_ANA]);
+      expect(await repos.usuarios.listarPorPapel('aluno')).toEqual([CONTA_DA_ANA, contaDoZeca]);
       expect(await repos.usuarios.listarPorPapel('instrutor')).toEqual([CONTA_DO_INSTRUTOR]);
     });
 
@@ -159,17 +168,32 @@ export function contratoDeRepositorios(
       expect(await repos.sessoes.buscar('a2')).toBeUndefined();
     });
 
-    it('código de redefinição: um por usuário, consumido uma vez só, e só se for o certo e não vencido', async () => {
+    it('código de redefinição: busca, consome uma vez só e remove expirados', async () => {
       await repos.usuarios.criar(CONTA_DA_ANA);
+      await repos.usuarios.criar(CONTA_DO_INSTRUTOR);
       const agora = new Date('2026-11-16T12:00:00.000Z');
       const daqui1h = new Date('2026-11-16T13:00:00.000Z');
+      const daqui2h = new Date('2026-11-16T14:00:00.000Z');
+      expect(await repos.codigos.buscar('u-ana')).toBeUndefined();
       await repos.codigos.salvar({ usuarioId: 'u-ana', codigoHash: 'antigo', expiraEm: daqui1h });
       await repos.codigos.salvar({ usuarioId: 'u-ana', codigoHash: 'novo', expiraEm: daqui1h });
+      await repos.codigos.salvar({ usuarioId: 'u-instrutor', codigoHash: 'outro', expiraEm: daqui2h });
 
+      expect(await repos.codigos.buscar('u-ana')).toEqual({
+        usuarioId: 'u-ana',
+        codigoHash: 'novo',
+        expiraEm: daqui1h,
+      });
       expect(await repos.codigos.consumir('u-ana', 'antigo', agora)).toBe(false); // substituído
       expect(await repos.codigos.consumir('u-ana', 'novo', daqui1h)).toBe(false); // vence no instante
       expect(await repos.codigos.consumir('u-ana', 'novo', agora)).toBe(true);
       expect(await repos.codigos.consumir('u-ana', 'novo', agora)).toBe(false); // já usado
+      expect(await repos.codigos.buscar('u-ana')).toBeUndefined();
+
+      await repos.codigos.salvar({ usuarioId: 'u-ana', codigoHash: 'vence', expiraEm: daqui1h });
+      expect(await repos.codigos.removerExpirados(daqui1h)).toBe(1);
+      expect(await repos.codigos.buscar('u-ana')).toBeUndefined();
+      expect(await repos.codigos.buscar('u-instrutor')).toBeDefined();
     });
 
     it('código de redefinição: de dois consumos simultâneos, só um vale; remover é idempotente', async () => {
@@ -244,6 +268,14 @@ export function contratoDeRepositorios(
         { alunoId: 'ana', saldo: 3 },
         { alunoId: 'bia', saldo: 1 },
       ]);
+    });
+
+    it('pacote: remover apaga o pacote do aluno e é idempotente', async () => {
+      await repos.pacotes.creditar('ana', 3);
+
+      await repos.pacotes.remover('ana');
+      await expect(repos.pacotes.remover('ana')).resolves.toBeUndefined();
+      expect(await repos.pacotes.buscarPorAluno('ana')).toBeUndefined();
     });
 
     it('pacote: debitar consome 1 crédito e devolve o saldo novo', async () => {
@@ -357,14 +389,14 @@ export function contratoDeRepositorios(
       expect(await repos.aulas.buscarPorId('a1')).toEqual(aula('a1', H10, 'cancelada'));
     });
 
-    it('aula: lista reservadas e canceladas que começam em [de, ate)', async () => {
-      await repos.aulas.salvar(aula('a1', H10));
+    it('aula: lista reservadas e canceladas em [de, ate) em ordem de início', async () => {
       await repos.aulas.salvar(aula('a2', H11, 'cancelada'));
+      await repos.aulas.salvar(aula('a1', H10));
       await repos.aulas.salvar(aula('a3', H12));
 
       const lista = await repos.aulas.listarEntre(H10, H12);
 
-      expect(lista.map((a) => a.id).sort()).toEqual(['a1', 'a2']);
+      expect(lista.map((a) => a.id)).toEqual(['a1', 'a2']);
     });
 
     it('R3: recusa uma segunda aula reservada no mesmo horário', async () => {

@@ -50,6 +50,42 @@ describe('cadastro, login e autorização pela API', () => {
       expect(senhaCurta.statusCode).toBe(400);
       expect(emailRuim.statusCode).toBe(400);
     });
+
+    it('remove espaços das pontas do nome, recusa nome só de espaços (400) e limita por IP (429)', async () => {
+      const espacado = await app.inject({
+        method: 'POST',
+        url: '/alunos',
+        payload: { ...ANA, nome: '  Ana Maria  ' },
+      });
+      const emBranco = await app.inject({
+        method: 'POST',
+        url: '/alunos',
+        payload: { ...ANA, nome: '   ', email: 'outra@exemplo.com' },
+      });
+
+      expect(espacado.statusCode).toBe(201);
+      expect(espacado.json()).toMatchObject({ nome: 'Ana Maria' });
+      expect(emBranco.statusCode).toBe(400);
+      expect(emBranco.json()).toEqual({ erro: 'Informe o nome do aluno' });
+
+      for (let i = 0; i < 20; i++) {
+        await app.inject({
+          method: 'POST',
+          url: '/alunos',
+          remoteAddress: '203.0.113.9',
+          payload: { nome: `Aluno ${i}`, email: `lote${i}@exemplo.com`, senha: 'senha-segura' },
+        });
+      }
+      const bloqueado = await app.inject({
+        method: 'POST',
+        url: '/alunos',
+        remoteAddress: '203.0.113.9',
+        payload: { nome: 'Extra', email: 'extra@exemplo.com', senha: 'senha-segura' },
+      });
+
+      expect(bloqueado.statusCode).toBe(429);
+      expect(bloqueado.headers['retry-after']).toBe(String(15 * 60));
+    });
   });
 
   describe('login e logout', () => {

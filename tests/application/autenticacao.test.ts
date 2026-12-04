@@ -4,6 +4,7 @@ import {
   EmailJaCadastrado,
   MuitasTentativas,
   NaoAutenticado,
+  NomeInvalido,
 } from '../../src/domain/erros.js';
 import { criarAmbiente } from '../helpers.js';
 
@@ -40,6 +41,51 @@ describe('cadastrarAluno', () => {
     ).rejects.toBeInstanceOf(EmailJaCadastrado);
 
     expect(await repositorios.alunos.listar()).toEqual([{ id: 'id-1', nome: 'Ana' }]);
+  });
+
+  it('remove espaços das pontas do nome e recusa nome só com espaços', async () => {
+    const { autenticacao, repositorios } = criarAmbiente();
+
+    const aluno = await autenticacao.cadastrarAluno({ ...ANA, nome: '  Ana Silva  ' });
+    expect(aluno.nome).toBe('Ana Silva');
+    expect(await repositorios.alunos.buscarPorId(aluno.id)).toEqual({
+      id: aluno.id,
+      nome: 'Ana Silva',
+    });
+
+    await expect(
+      autenticacao.cadastrarAluno({ ...ANA, nome: '   ', email: 'outra@exemplo.com' }),
+    ).rejects.toBeInstanceOf(NomeInvalido);
+  });
+
+  it('limita cadastros por origem (IP) sem bloquear outra origem', async () => {
+    const { autenticacao } = criarAmbiente();
+    for (let i = 0; i < 20; i++) {
+      await autenticacao.cadastrarAluno({
+        nome: `Aluno ${i}`,
+        email: `aluno${i}@exemplo.com`,
+        senha: 'senha-segura',
+        origem: '203.0.113.7',
+      });
+    }
+
+    await expect(
+      autenticacao.cadastrarAluno({
+        nome: 'Bloqueado',
+        email: 'bloqueado@exemplo.com',
+        senha: 'senha-segura',
+        origem: '203.0.113.7',
+      }),
+    ).rejects.toBeInstanceOf(MuitasTentativas);
+
+    await expect(
+      autenticacao.cadastrarAluno({
+        nome: 'Outro IP',
+        email: 'outroip@exemplo.com',
+        senha: 'senha-segura',
+        origem: '198.51.100.1',
+      }),
+    ).resolves.toMatchObject({ nome: 'Outro IP' });
   });
 });
 

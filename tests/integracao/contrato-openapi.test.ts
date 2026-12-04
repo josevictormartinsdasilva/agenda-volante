@@ -182,7 +182,7 @@ describe('aderência da API ao docs/openapi.yaml', () => {
       caminho: string,
       metodo: Metodo,
       url: string,
-      opcoes: { headers?: { authorization: string }; payload?: object } = {},
+      opcoes: { headers?: { authorization: string }; payload?: object; remoteAddress?: string } = {},
     ) => ({ caminho, metodo, resposta: await app.inject({ method: metodo, url, ...opcoes }) });
 
     const ana = { nome: 'Ana', email: 'ana@exemplo.com', senha: 'senha-da-ana' };
@@ -312,7 +312,32 @@ describe('aderência da API ao docs/openapi.yaml', () => {
       payload: { email: ana.email, senha: 'senha-nova-da-ana' },
     });
     const novaSessao = { authorization: `Bearer ${novoLogin.json<{ token: string }>().token}` };
+    for (let i = 0; i < 20; i++) {
+      await app.inject({
+        method: 'POST',
+        url: '/alunos',
+        remoteAddress: '198.51.100.77',
+        payload: { nome: `Lote ${i}`, email: `lote${i}@exemplo.com`, senha: 'senha-do-lote' },
+      });
+    }
+    const cadastroBloqueado = await chamar('/alunos', 'POST', '/alunos', {
+      remoteAddress: '198.51.100.77',
+      payload: { nome: 'Extra', email: 'extra@exemplo.com', senha: 'senha-do-lote' },
+    });
+    const aulaPassada = {
+      id: 'aula-passada',
+      alunoId: id,
+      inicio: new Date('2026-11-09T13:00:00.000Z'),
+      fim: new Date('2026-11-09T13:50:00.000Z'),
+      status: 'reservada' as const,
+    };
+    await teste.ambiente.repositorios.aulas.salvar(aulaPassada);
+    const cancelarPassada = await chamar('/aulas/{id}/cancelar', 'POST', `/aulas/${aulaPassada.id}/cancelar`, {
+      headers: novaSessao,
+    });
     observadas.push(
+      cadastroBloqueado,
+      cancelarPassada,
       await chamar('/conta/senha', 'POST', '/conta/senha', {
         headers: novaSessao,
         payload: { senhaAtual: 'senha-nova-da-ana', novaSenha: 'mais-uma-senha' },
@@ -326,7 +351,7 @@ describe('aderência da API ao docs/openapi.yaml', () => {
     expect(observadas.map((o) => o.resposta.statusCode)).toEqual([
       201, 409, 201, 401, 201, 409, 403, 429, 200, 200, 204, 200, 201, 409, 422, 200, 200, 409, 403,
       422, 200, 409, 201, 200, 404, 404, 400, 403,
-      401, 400, 200, 403, 200, 401, 403, 404, 400, 201, 204, 204, 403, 204, 204,
+      401, 400, 200, 403, 200, 401, 403, 404, 400, 201, 204, 429, 422, 204, 403, 204, 204,
     ]);
 
     for (const { caminho, metodo, resposta } of observadas) {

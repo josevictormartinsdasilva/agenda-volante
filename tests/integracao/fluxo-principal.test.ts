@@ -117,6 +117,43 @@ describe('fluxo principal pela API', () => {
     expect(semSaldo.json()).toEqual({ erro: 'Saldo de aulas insuficiente no pacote' });
   });
 
+  it('responde 422 ao tentar cancelar uma aula que já começou ou já passou', async () => {
+    const aluno = await alunoComPacote(1);
+    const daqui1h = '2026-11-10T13:00:00.000Z';
+    await publicar([daqui1h]);
+    const reserva = await reservar(aluno.headers, daqui1h);
+    const { aula } = reserva.json<{ aula: { id: string } }>();
+    teste.ambiente.relogio.agora = new Date(daqui1h);
+
+    const cancelamento = await app.inject({
+      method: 'POST',
+      url: `/aulas/${aula.id}/cancelar`,
+      headers: aluno.headers,
+    });
+
+    expect(cancelamento.statusCode).toBe(422);
+    expect(cancelamento.json()).toEqual({
+      erro: 'Não é possível cancelar uma aula que já começou ou já passou',
+    });
+  });
+
+  it('responde 400 para pacote acima do limite e excesso de horários na publicação', async () => {
+    const aluno = await teste.comoAluno();
+
+    const pacoteGrande = await app.inject({
+      method: 'POST',
+      url: `/alunos/${aluno.alunoId}/pacote`,
+      headers: instrutor,
+      payload: { quantidade: 1001 },
+    });
+    const muitosHorarios = await publicar(
+      Array.from({ length: 501 }, (_, i) => new Date(Date.parse(H10) + i * 3_600_000).toISOString()),
+    );
+
+    expect(pacoteGrande.statusCode).toBe(400);
+    expect(muitosHorarios.statusCode).toBe(400);
+  });
+
   it('responde 404 para aula inexistente e 400 para dados inválidos', async () => {
     const naoExiste = await app.inject({
       method: 'POST',

@@ -112,8 +112,9 @@ describe('deploy/backup.sh', () => {
     expect(scriptDeBackup).toMatch(/^umask 077$/m);
   });
 
-  it('apaga só as cópias completas mais velhas que a retenção', () => {
+  it('apaga só as cópias completas mais velhas que a retenção e exige retenção >= 1', () => {
     expect(scriptDeBackup).toMatch(/find \/backups -name 'agenda-\*\.dump' -mtime/);
+    expect(scriptDeBackup).toMatch(/-lt 1/);
   });
 });
 
@@ -126,9 +127,13 @@ describe('deploy/restaurar.sh', () => {
     expect(scriptDeRestauracao).toMatch(/backup\.sh agora/);
   });
 
-  it('para a API durante a restauração e restaura numa transação só', () => {
+  it('para a API, recria o schema public limpo e restaura numa transação única com ON_ERROR_STOP', () => {
     expect(scriptDeRestauracao).toMatch(/docker compose stop api/);
-    expect(scriptDeRestauracao).toMatch(/pg_restore[^\n]*--clean[^\n]*--if-exists[^\n]*--single-transaction/);
+    expect(scriptDeRestauracao).toMatch(/umask 077/);
+    expect(scriptDeRestauracao).toMatch(/DROP SCHEMA public CASCADE/);
+    expect(scriptDeRestauracao).toMatch(/CREATE SCHEMA public/);
+    expect(scriptDeRestauracao).toMatch(/pg_restore[^\n]*--no-owner[^\n]*--no-privileges[^\n]*-f -/);
+    expect(scriptDeRestauracao).toMatch(/psql[^\n]*--single-transaction[^\n]*ON_ERROR_STOP=1/);
     expect(scriptDeRestauracao).toMatch(/docker compose up -d --wait api/);
   });
 });

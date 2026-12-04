@@ -138,6 +138,8 @@ jobs:
           arquivo=$(docker compose exec -T backup sh -c 'ls -t /backups/agenda-*.dump | head -1')
           docker compose cp "backup:$arquivo" copia.dump
           conta depois
+          # Simula objeto criado por uma migration mais nova que não existe na cópia.
+          docker compose exec -T db psql -U agenda -d agenda -c 'CREATE TABLE "TabelaFutura" (id int);'
           echo "antes de restaurar: $(emails)"
 
           echo RESTAURAR | sh deploy/restaurar.sh copia.dump
@@ -145,6 +147,8 @@ jobs:
           depois_da_restauracao=$(emails)
           echo "depois de restaurar: $depois_da_restauracao"
           test "$depois_da_restauracao" = "antes@exemplo.com "
+          tabela_extra=$(docker compose exec -T db psql -U agenda -d agenda -tAc 'select to_regclass('"'"'public."TabelaFutura"'"'"')')
+          test -z "$tabela_extra"
           curl -fsk --retry 10 --retry-all-errors --retry-delay 2 https://localhost/ready
           curl -fsk -X POST https://localhost/sessoes -H 'content-type: application/json' \
             -d '{"email":"antes@exemplo.com","senha":"senha-ficticia-ci"}' > /dev/null

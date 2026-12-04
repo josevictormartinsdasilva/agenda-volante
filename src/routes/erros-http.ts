@@ -4,6 +4,7 @@ import {
   AlunoNaoEncontrado,
   AulaJaCancelada,
   AulaNaoEncontrada,
+  CancelamentoNoPassado,
   CodigoInvalido,
   ContaNaoEncontrada,
   CredenciaisInvalidas,
@@ -17,6 +18,7 @@ import {
   HorarioOcupado,
   MuitasTentativas,
   NaoAutenticado,
+  NomeInvalido,
   RetiradaNoPassado,
   SaldoInsuficiente,
   SenhaIncorreta,
@@ -27,6 +29,7 @@ type ClasseDeErro = new (...args: never[]) => ErroDeDominio;
 /** Cada regra violada vira um status HTTP; o texto da mensagem nunca é inspecionado. */
 const STATUS_POR_ERRO: ReadonlyArray<readonly [ClasseDeErro, number]> = [
   [DataInvalida, 400],
+  [NomeInvalido, 400],
   [CodigoInvalido, 400],
   [CredenciaisInvalidas, 401],
   [NaoAutenticado, 401],
@@ -42,6 +45,7 @@ const STATUS_POR_ERRO: ReadonlyArray<readonly [ClasseDeErro, number]> = [
   [MuitasTentativas, 429],
   [HorarioForaDaGrade, 422],
   [HorarioNoPassado, 422],
+  [CancelamentoNoPassado, 422],
   [RetiradaNoPassado, 422],
   [HorarioIndisponivel, 422],
   [SaldoInsuficiente, 422],

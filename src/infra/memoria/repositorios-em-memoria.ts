@@ -80,7 +80,9 @@ class UsuarioEmMemoria implements UsuarioRepository {
   }
 
   async listarPorPapel(papel: Papel): Promise<Usuario[]> {
-    return [...this.tabela.linhas.values()].filter((u) => u.papel === papel);
+    return [...this.tabela.linhas.values()]
+      .filter((u) => u.papel === papel)
+      .sort((a, b) => a.email.localeCompare(b.email));
   }
 
   async trocarSenha(id: string, senhaHash: string): Promise<void> {
@@ -102,6 +104,10 @@ class CodigoEmMemoria implements CodigoDeRedefinicaoRepository {
     this.tabela.linhas.set(codigo.usuarioId, codigo);
   }
 
+  async buscar(usuarioId: string): Promise<CodigoDeRedefinicao | undefined> {
+    return this.tabela.linhas.get(usuarioId);
+  }
+
   async consumir(usuarioId: string, codigoHash: string, agora: Date): Promise<boolean> {
     const codigo = this.tabela.linhas.get(usuarioId);
     if (!codigo || codigo.codigoHash !== codigoHash) return false;
@@ -112,6 +118,17 @@ class CodigoEmMemoria implements CodigoDeRedefinicaoRepository {
 
   async remover(usuarioId: string): Promise<void> {
     this.tabela.linhas.delete(usuarioId);
+  }
+
+  async removerExpirados(ate: Date): Promise<number> {
+    let removidos = 0;
+    for (const [usuarioId, codigo] of this.tabela.linhas) {
+      if (codigo.expiraEm.getTime() <= ate.getTime()) {
+        this.tabela.linhas.delete(usuarioId);
+        removidos++;
+      }
+    }
+    return removidos;
   }
 }
 
@@ -177,6 +194,10 @@ class PacoteEmMemoria implements PacoteRepository {
   async listar(): Promise<Pacote[]> {
     return [...this.tabela.linhas.values()];
   }
+
+  async remover(alunoId: string): Promise<void> {
+    this.tabela.linhas.delete(alunoId);
+  }
 }
 
 class DisponibilidadeEmMemoria implements DisponibilidadeRepository {
@@ -231,9 +252,9 @@ class AulaEmMemoria implements AulaRepository {
   }
 
   async listarEntre(de: Date, ate: Date): Promise<Aula[]> {
-    return [...this.tabela.linhas.values()].filter(
-      (a) => a.inicio.getTime() >= de.getTime() && a.inicio.getTime() < ate.getTime(),
-    );
+    return [...this.tabela.linhas.values()]
+      .filter((a) => a.inicio.getTime() >= de.getTime() && a.inicio.getTime() < ate.getTime())
+      .sort((a, b) => a.inicio.getTime() - b.inicio.getTime());
   }
 
   async listarDoAluno(alunoId: string): Promise<Aula[]> {

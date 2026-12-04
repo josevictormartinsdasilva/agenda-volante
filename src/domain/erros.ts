@@ -73,6 +73,20 @@ export class AulaJaCancelada extends ErroDeDominio {
   }
 }
 
+/** A aula já começou ou já passou: não se cancela o que já aconteceu. */
+export class CancelamentoNoPassado extends ErroDeDominio {
+  constructor() {
+    super('Não é possível cancelar uma aula que já começou ou já passou');
+  }
+}
+
+/** Nome vazio ou composto apenas por espaços. */
+export class NomeInvalido extends ErroDeDominio {
+  constructor() {
+    super('Informe o nome do aluno');
+  }
+}
+
 /** A data pedida não é um dia válido no formato AAAA-MM-DD. */
 export class DataInvalida extends ErroDeDominio {
   constructor(data: string) {

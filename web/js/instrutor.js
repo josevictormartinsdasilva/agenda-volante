@@ -1,9 +1,10 @@
 // Telas do instrutor: agenda do dia, publicar horários, alunos (pacote e código) e conta.
 
 import { HORAS_DA_GRADE, inicioNoDia, montarDia, repetirNasSemanas } from './agenda.js';
+import { ErroDaApi } from './api.js';
 import { telaConta } from './conta.js';
 import { dataHoraEmFortaleza, diaEmFortaleza, horaEmFortaleza, proximosDias } from './datas.js';
-import { api, el, estado, formulario, mensagemDe, navegacao, recarregar, seletorDeDias } from './ui.js';
+import { api, el, estado, formulario, irPara, mensagemDe, navegacao, recarregar, seletorDeDias } from './ui.js';
 
 /** @typedef {import('./agenda.js').Aula} Aula */
 /** @typedef {import('./ui.js').Filho} Filho */
@@ -55,12 +56,16 @@ async function telaAgenda() {
   const lista = el('ul', { class: 'lista' });
   const alunos = await listarAlunos();
   const nomes = new Map(alunos.map((aluno) => [aluno.id, aluno.nome]));
+  let cargaAtual = 0;
 
   async function carregar() {
+    const id = ++cargaAtual;
+    const dia = diaDaAgenda;
     erro.textContent = '';
     lista.replaceChildren(el('li', { class: 'suave' }, 'Carregando…'));
     try {
-      const { livres, aulas } = await carregarDia(diaDaAgenda);
+      const { livres, aulas } = await carregarDia(dia);
+      if (id !== cargaAtual) return;
       const horarios = montarDia(livres, aulas, nomes);
       resumo.textContent = `${aulas.length} ${aulas.length === 1 ? 'aula' : 'aulas'} · ${livres.length} ${livres.length === 1 ? 'horário livre' : 'horários livres'}`;
       lista.replaceChildren(
@@ -71,6 +76,11 @@ async function telaAgenda() {
             )),
       );
     } catch (falha) {
+      if (id !== cargaAtual) return;
+      if (falha instanceof ErroDaApi && falha.status === 401) {
+        irPara('#/entrar');
+        return;
+      }
       lista.replaceChildren();
       erro.textContent = mensagemDe(falha);
     }
@@ -78,6 +88,7 @@ async function telaAgenda() {
 
   /** @param {import('./agenda.js').HorarioReservado} horario */
   function itemReservado(horario) {
+    const passou = Date.parse(horario.inicio) <= Date.now();
     async function cancelar() {
       const quando = dataHoraEmFortaleza(horario.inicio);
       if (!window.confirm(`Cancelar a aula de ${horario.aluno} em ${quando}?`)) return;
@@ -98,7 +109,8 @@ async function telaAgenda() {
       'li',
       {},
       el('span', {}, el('strong', {}, horaEmFortaleza(horario.inicio)), ` · ${horario.aluno}`),
-      el('button', { type: 'button', class: 'secundario', onclick: () => void cancelar() }, 'Cancelar'),
+      !passou &&
+        el('button', { type: 'button', class: 'secundario', onclick: () => void cancelar() }, 'Cancelar'),
     );
   }
 
@@ -116,9 +128,14 @@ async function telaAgenda() {
     async function marcar() {
       const aluno = comSaldo.find((a) => a.id === escolha.value);
       if (!aluno) return;
+      const quando = dataHoraEmFortaleza(inicio);
+      if (!window.confirm(`Marcar aula de ${aluno.nome} em ${quando}?`)) {
+        escolha.value = '';
+        return;
+      }
       try {
         await api.chamar('POST', '/aulas', { alunoId: aluno.id, inicio });
-        estado.aviso = `Aula marcada para ${aluno.nome}: ${dataHoraEmFortaleza(inicio)}.`;
+        estado.aviso = `Aula marcada para ${aluno.nome}: ${quando}.`;
       } catch (falha) {
         estado.aviso = mensagemDe(falha);
       }
@@ -178,20 +195,25 @@ async function telaHorarios() {
     publicar.textContent = escolhidos.size === 0 ? 'Publicar' : `Publicar ${escolhidos.size} ${escolhidos.size === 1 ? 'horário' : 'horários'}`;
   }
 
+  let cargaAtual = 0;
+
   async function carregar() {
+    const id = ++cargaAtual;
+    const dia = diaDosHorarios;
     erro.textContent = '';
     escolhidos.clear();
     atualizarBotao();
     grade.replaceChildren(el('p', { class: 'suave' }, 'Carregando…'));
     try {
-      const { livres, aulas } = await carregarDia(diaDosHorarios);
+      const { livres, aulas } = await carregarDia(dia);
+      if (id !== cargaAtual) return;
       const publicados = new Set(livres);
       /** @type {Map<string, Aula>} */
       const reservados = new Map(aulas.map((aula) => [aula.inicio, aula]));
       const agora = Date.now();
       grade.replaceChildren(
         ...HORAS_DA_GRADE.map((hora) => {
-          const inicio = inicioNoDia(diaDosHorarios, hora);
+          const inicio = inicioNoDia(dia, hora);
           const rotulo = `${String(hora).padStart(2, '0')}:00`;
           const passou = Date.parse(inicio) <= agora;
           const aula = reservados.get(inicio);
@@ -242,6 +264,11 @@ async function telaHorarios() {
         }),
       );
     } catch (falha) {
+      if (id !== cargaAtual) return;
+      if (falha instanceof ErroDaApi && falha.status === 401) {
+        irPara('#/entrar');
+        return;
+      }
       grade.replaceChildren();
       erro.textContent = mensagemDe(falha);
     }
@@ -272,7 +299,7 @@ async function telaHorarios() {
   }
 
   async function enviar() {
-    const repeticoes = Math.min(8, Math.max(0, Number(semanas.value) || 0));
+    const repeticoes = Math.min(8, Math.max(0, Math.trunc(Number(semanas.value) || 0)));
     const inicios = repetirNasSemanas([...escolhidos].sort(), repeticoes);
     publicar.disabled = true;
     try {

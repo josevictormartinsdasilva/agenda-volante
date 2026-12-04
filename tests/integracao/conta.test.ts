@@ -148,9 +148,14 @@ describe('conta do aluno pela API', () => {
       const depois = await app.inject({ method: 'GET', url: '/minhas-aulas', headers: aluno.headers });
       expect(depois.statusCode).toBe(401);
       const alunos = await app.inject({ method: 'GET', url: '/alunos', headers: instrutor });
-      expect(alunos.json()).toEqual({
-        alunos: [{ id: aluno.alunoId, nome: 'Aluno removido', email: null, saldo: 0 }],
+      expect(alunos.json()).toEqual({ alunos: [] });
+      const pacoteRemovido = await app.inject({
+        method: 'POST',
+        url: `/alunos/${aluno.alunoId}/pacote`,
+        headers: instrutor,
+        payload: { quantidade: 5 },
       });
+      expect(pacoteRemovido.statusCode).toBe(404);
     });
 
     it('senha errada: 403 e nada muda; instrutor não usa esta rota: 403', async () => {

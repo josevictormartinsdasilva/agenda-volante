@@ -41,7 +41,7 @@ export function agendaRoutes(casos: CasosDeUso, guarda: Guarda) {
           body: {
             type: 'object',
             required: ['quantidade'],
-            properties: { quantidade: { type: 'integer', minimum: 1 } },
+            properties: { quantidade: { type: 'integer', minimum: 1, maximum: 1000 } },
           },
         },
       },
@@ -60,6 +60,7 @@ export function agendaRoutes(casos: CasosDeUso, guarda: Guarda) {
               inicios: {
                 type: 'array',
                 minItems: 1,
+                maxItems: 500,
                 items: { type: 'string', format: 'date-time' },
               },
             },

@@ -56,14 +56,20 @@ const app = buildApp(config, casos, autenticacao, {
 const appDeMetricas = buildAppDeMetricas(registroDeMetricas, config);
 app.log.info({ armazenamento: prisma ? 'postgres' : 'memoria' }, 'repositórios configurados');
 
-// Sessão vencida já é recusada no uso; esta limpeza só evita que a tabela cresça.
+// Sessão e código vencidos já são recusados no uso; esta limpeza só evita que as tabelas cresçam.
 const pararLimpeza = repetirPeriodicamente(
   async () => {
-    const removidas = await autenticacao.limparSessoesExpiradas();
-    if (removidas > 0) app.log.info({ removidas }, 'sessões expiradas removidas');
+    const sessoesRemovidas = await autenticacao.limparSessoesExpiradas();
+    if (sessoesRemovidas > 0) {
+      app.log.info({ removidas: sessoesRemovidas }, 'sessões expiradas removidas');
+    }
+    const codigosRemovidos = await autenticacao.limparCodigosExpirados();
+    if (codigosRemovidos > 0) {
+      app.log.info({ removidos: codigosRemovidos }, 'códigos de redefinição expirados removidos');
+    }
   },
   UMA_HORA_MS,
-  (erro) => app.log.error({ err: erro }, 'falha ao remover sessões expiradas'),
+  (erro) => app.log.error({ err: erro }, 'falha na limpeza periódica'),
 );
 
 app.addHook('onClose', async () => {
