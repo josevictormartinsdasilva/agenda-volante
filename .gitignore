@@ -1,6 +1,7 @@
 node_modules/
 dist/
 coverage/
+src/infra/prisma/generated/
 .env
 *.log
 .claude/settings.local.json

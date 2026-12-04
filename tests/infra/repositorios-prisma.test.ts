@@ -1,5 +1,6 @@
-import { PrismaClient } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
 import { afterAll } from 'vitest';
+import { PrismaClient } from '../../src/infra/prisma/generated/client.js';
 import { criarRepositoriosPrisma } from '../../src/infra/prisma/repositorios-prisma.js';
 import { contratoDeRepositorios } from './contrato-de-repositorios.js';
 
@@ -8,7 +9,9 @@ import { contratoDeRepositorios } from './contrato-de-repositorios.js';
  * Sem TEST_DATABASE_URL o contrato é pulado; o CI sobe o banco e define a variável.
  */
 const url = process.env.TEST_DATABASE_URL;
-const db = url ? new PrismaClient({ datasourceUrl: url }) : undefined;
+const db = url
+  ? new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) })
+  : undefined;
 
 afterAll(() => db?.$disconnect());
 
