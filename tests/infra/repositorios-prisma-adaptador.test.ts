@@ -1,4 +1,4 @@
-import { Prisma, type PrismaClient } from '@prisma/client';
+import { Prisma, type PrismaClient } from '../../src/infra/prisma/generated/client.js';
 import { describe, expect, it, vi } from 'vitest';
 import { EmailJaCadastrado, HorarioOcupado, SaldoInsuficiente } from '../../src/domain/erros.js';
 import { criarRepositoriosPrisma } from '../../src/infra/prisma/repositorios-prisma.js';

@@ -1,12 +1,12 @@
 // Datas em timestamptz: o Postgres guarda o instante em UTC e a grade de horários
 // é interpretada em America/Fortaleza só na camada de domínio.
 generator client {
-  provider = "prisma-client-js"
+  provider = "prisma-client"
+  output   = "../src/infra/prisma/generated"
 }
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 enum StatusAula {

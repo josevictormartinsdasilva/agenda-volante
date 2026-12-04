@@ -6,9 +6,9 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY prisma ./prisma
-RUN npx prisma generate
-COPY tsconfig.json tsconfig.build.json ./
+COPY prisma.config.ts tsconfig.json tsconfig.build.json ./
 COPY src ./src
+RUN npx prisma generate
 RUN npm run build
 
 # Estágio 2: imagem final só com o necessário para rodar
@@ -20,7 +20,7 @@ COPY package.json package-lock.json ./
 # `prisma` fica em dependencies para o container aplicar as migrations ao subir
 RUN npm ci --omit=dev
 COPY prisma ./prisma
-RUN npx prisma generate
+COPY prisma.config.ts ./
 COPY --from=build /app/dist ./dist
 # Interface web: arquivos estáticos, sem build, servidos pela própria API
 COPY web ./web

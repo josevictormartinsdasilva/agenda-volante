@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
 import { criarAutenticacao } from './application/autenticacao.js';
 import { criarLimitesDeLogin } from './application/limite-de-tentativas.js';
 import { criarAdminPeloTerminal } from './cli/criar-admin.js';
 import { criarTerminal } from './cli/terminal.js';
 import { carregarConfig } from './config.js';
+import { PrismaClient } from './infra/prisma/generated/client.js';
 import { criarRepositoriosPrisma } from './infra/prisma/repositorios-prisma.js';
 import { conferirSenha, gerarHashDaSenha } from './seguranca/senha.js';
 import { gerarCodigoCurto, gerarToken, resumirToken } from './seguranca/token.js';
@@ -21,7 +22,9 @@ if (!config.databaseUrl) {
   process.exit(1);
 }
 
-const prisma = new PrismaClient({ datasourceUrl: config.databaseUrl });
+const prisma = new PrismaClient({
+  adapter: new PrismaPg({ connectionString: config.databaseUrl }),
+});
 const autenticacao = criarAutenticacao({
   repositorios: criarRepositoriosPrisma(prisma),
   senhas: { gerarHash: gerarHashDaSenha, conferir: conferirSenha },

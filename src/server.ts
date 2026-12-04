@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { PrismaClient } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
 import { Registry } from 'prom-client';
 import { buildApp, buildAppDeMetricas } from './app.js';
 import { criarAutenticacao } from './application/autenticacao.js';
@@ -9,6 +9,7 @@ import { carregarConfig } from './config.js';
 import { encerrarAoReceberSinal } from './encerramento.js';
 import { CancelamentoComAntecedencia } from './domain/politica-cancelamento.js';
 import { criarRepositoriosEmMemoria } from './infra/memoria/repositorios-em-memoria.js';
+import { PrismaClient } from './infra/prisma/generated/client.js';
 import { criarRepositoriosPrisma } from './infra/prisma/repositorios-prisma.js';
 import { conferirSenha, gerarHashDaSenha } from './seguranca/senha.js';
 import { gerarCodigoCurto, gerarToken, resumirToken } from './seguranca/token.js';
@@ -22,7 +23,7 @@ const config = carregarConfig();
 // Com DATABASE_URL a API usa o Postgres; sem ela, guarda tudo em memória (some ao reiniciar).
 // Em produção, `carregarConfig` já recusou a subida sem DATABASE_URL.
 const prisma = config.databaseUrl
-  ? new PrismaClient({ datasourceUrl: config.databaseUrl })
+  ? new PrismaClient({ adapter: new PrismaPg({ connectionString: config.databaseUrl }) })
   : undefined;
 const repositorios = prisma ? criarRepositoriosPrisma(prisma) : criarRepositoriosEmMemoria();
 

@@ -294,10 +294,8 @@ docs/         regras de negócio, ADR, OpenAPI, SLO, desempenho, LGPD, deploy, u
 - Medir o p95 de novo: o número de 13/11 é de antes da autenticação, que acrescenta uma
   consulta ao banco por requisição
 - Subir um Prometheus para medir o SLO de forma contínua
-- Atualizar Prisma para a versão 7 e Vitest para a 5: o `npm audit` aponta vulnerabilidades
-  em dependências transitivas (`deepmerge-ts`, `tinypool`, `minimatch`) que só se corrigem
-  com essas versões maiores. Avaliadas como sem exposição na API (afetam o CLI do Prisma e
-  as ferramentas de teste e lint), e não foram atualizadas para não arriscar a entrega
+- Acompanhar atualização do Prisma 7 para eliminar a dependência transitiva `effect <= 3.22.0`
+  em `@prisma/config` apontada pelo `npm audit` (afeta apenas o CLI do Prisma, sem exposição na API)
 - Lembretes de aula por WhatsApp
 - Registro de pacotes vendidos e pagamentos
 - Ampliar o cadastro do aluno: hoje ele tem só `id` e `nome`, de propósito, porque o sistema
