@@ -1,15 +1,27 @@
 // Tela "Conta", comum a aluno e instrutor: trocar senha e sair; o aluno também exclui a conta.
 
-import { api, el, estado, formulario, irPara, navegacao, recarregar } from './ui.js';
+import { ErroDaApi } from './api.js';
+import { api, el, estado, formulario, irPara, mensagemDe, navegacao, recarregar } from './ui.js';
 
 /**
  * @param {{ papel: 'aluno' | 'instrutor', itensDeNavegacao: Array<[string, string]> }} opcoes
  * @returns {Promise<import('./ui.js').Filho[]>}
  */
 export async function telaConta({ papel, itensDeNavegacao }) {
+  const erroSaida = el('p', { class: 'erro', role: 'alert' });
+
   async function sair() {
-    await api.chamar('DELETE', '/sessoes/atual');
-    irPara('#/entrar');
+    erroSaida.textContent = '';
+    try {
+      await api.chamar('DELETE', '/sessoes/atual');
+      irPara('#/entrar');
+    } catch (falha) {
+      if (falha instanceof ErroDaApi && falha.status === 401) {
+        irPara('#/entrar');
+        return;
+      }
+      erroSaida.textContent = mensagemDe(falha);
+    }
   }
 
   return [
@@ -28,6 +40,7 @@ export async function telaConta({ papel, itensDeNavegacao }) {
       },
     ),
     el('h2', {}, 'Sessão'),
+    erroSaida,
     el('button', { type: 'button', class: 'secundario', onclick: () => void sair() }, 'Sair'),
     papel === 'aluno' &&
       el(

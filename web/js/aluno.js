@@ -1,5 +1,6 @@
 // Telas do aluno: saldo e próximas aulas, marcar aula e conta.
 
+import { ErroDaApi } from './api.js';
 import { telaConta } from './conta.js';
 import { dataHoraEmFortaleza, diaEmFortaleza, horaEmFortaleza, proximosDias } from './datas.js';
 import { api, el, estado, irPara, mensagemDe, navegacao, recarregar, seletorDeDias } from './ui.js';
@@ -87,16 +88,20 @@ async function telaMarcar() {
 
   const erro = el('p', { class: 'erro', role: 'alert' });
   const horarios = el('div', { class: 'horarios' });
+  let cargaAtual = 0;
 
   async function carregarHorarios() {
+    const id = ++cargaAtual;
+    const dia = diaEscolhido;
     horarios.replaceChildren(el('p', { class: 'suave' }, 'Carregando horários…'));
     erro.textContent = '';
     try {
       /** @type {{ horarios: string[] }} */
       const { horarios: livres } = await api.chamar(
         'GET',
-        `/horarios-livres?data=${encodeURIComponent(diaEscolhido)}`,
+        `/horarios-livres?data=${encodeURIComponent(dia)}`,
       );
+      if (id !== cargaAtual) return;
       horarios.replaceChildren(
         ...(livres.length === 0
           ? [el('p', { class: 'suave' }, 'Nenhum horário livre neste dia.')]
@@ -105,6 +110,11 @@ async function telaMarcar() {
             )),
       );
     } catch (falha) {
+      if (id !== cargaAtual) return;
+      if (falha instanceof ErroDaApi && falha.status === 401) {
+        irPara('#/entrar');
+        return;
+      }
       horarios.replaceChildren();
       erro.textContent = mensagemDe(falha);
     }
@@ -119,6 +129,10 @@ async function telaMarcar() {
       estado.aviso = `Aula marcada: ${quando}.`;
       irPara('#/inicio');
     } catch (falha) {
+      if (falha instanceof ErroDaApi && falha.status === 401) {
+        irPara('#/entrar');
+        return;
+      }
       // Horário ocupado por outro aluno no meio do caminho, ou sem saldo: recarrega a lista.
       await carregarHorarios();
       erro.textContent = mensagemDe(falha);
