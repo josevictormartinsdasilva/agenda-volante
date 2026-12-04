@@ -6,6 +6,7 @@ import {
   CredenciaisInvalidas,
   MuitasTentativas,
   NaoAutenticado,
+  NomeInvalido,
   SenhaIncorreta,
 } from '../domain/erros.js';
 import type { Armazenamento } from '../domain/repositorios.js';
@@ -76,6 +77,7 @@ export interface Autenticacao {
     nome: string;
     email: string;
     senha: string;
+    origem?: string;
   }): Promise<{ id: string; nome: string; email: string }>;
   /**
    * Conta de administrador. Só o comando `criar-admin` chama isto: não há rota HTTP que
@@ -94,6 +96,8 @@ export interface Autenticacao {
   identificar(token: string): Promise<Identidade>;
   /** Apaga as sessões já vencidas. Devolve quantas foram. */
   limparSessoesExpiradas(): Promise<number>;
+  /** Apaga os códigos de redefinição já vencidos. Devolve quantos foram. */
+  limparCodigosExpirados(): Promise<number>;
   /**
    * Troca a senha de quem está logado, conferindo a atual (os erros contam no limite do
    * login). Derruba as outras sessões da conta; a de `tokenAtual`, se informada, fica.
@@ -206,8 +210,14 @@ export function criarAutenticacao(dep: DependenciasDeAutenticacao): Autenticacao
   }
 
   return {
-    async cadastrarAluno({ nome, email, senha }) {
-      const aluno = { id: dep.gerarId(), nome };
+    async cadastrarAluno({ nome, email, senha, origem }) {
+      if (origem !== undefined) {
+        const espera = limites.porOrigem.tentar(`cadastro:${origem}`);
+        if (espera > 0) throw new MuitasTentativas(espera);
+      }
+      const nomeLimpo = nome.trim();
+      if (nomeLimpo.length === 0) throw new NomeInvalido();
+      const aluno = { id: dep.gerarId(), nome: nomeLimpo };
       const usuario = {
         id: dep.gerarId(),
         email: normalizarEmail(email),
@@ -220,7 +230,7 @@ export function criarAutenticacao(dep: DependenciasDeAutenticacao): Autenticacao
         await tx.alunos.salvar(aluno);
         await tx.usuarios.criar(usuario);
       });
-      return { id: aluno.id, nome, email: usuario.email };
+      return { id: aluno.id, nome: nomeLimpo, email: usuario.email };
     },
 
     criarAdmin: ({ email, senha }) => criarConta('admin', email, senha),
@@ -260,6 +270,8 @@ export function criarAutenticacao(dep: DependenciasDeAutenticacao): Autenticacao
 
     limparSessoesExpiradas: () => repos.sessoes.removerExpiradas(dep.agora()),
 
+    limparCodigosExpirados: () => repos.codigos.removerExpirados(dep.agora()),
+
     async identificar(token) {
       const tokenHash = tokens.resumir(token);
       const sessao = await repos.sessoes.buscar(tokenHash);
@@ -297,18 +309,24 @@ export function criarAutenticacao(dep: DependenciasDeAutenticacao): Autenticacao
       // Chave própria: errar o código não bloqueia o login, e vice-versa.
       const acertou = contarTentativa(`redefinicao:${chave}`, origem);
 
+      const codigoHash = tokens.resumir(normalizarCodigo(codigo));
       const usuario = await repos.usuarios.buscarPorEmail(chave);
       if (!usuario) throw new CodigoInvalido();
-      // O hash (lento) é calculado antes, para a transação ficar curta.
+      // Confere o código antes do hash da senha (lento): evita gastar scrypt para
+      // código inválido e elimina diferença de tempo entre e-mail existente e inexistente.
+      const atual = await repos.codigos.buscar(usuario.id);
+      if (
+        !atual ||
+        atual.codigoHash !== codigoHash ||
+        atual.expiraEm.getTime() <= dep.agora().getTime()
+      ) {
+        throw new CodigoInvalido();
+      }
       const senhaHash = await senhas.gerarHash(novaSenha);
       await repos.emTransacao(async (tx) => {
         // Consumir é um DELETE condicionado ao código e à validade: de dois usos
         // simultâneos, só um apaga a linha (o mesmo desenho do ADR 0002).
-        const valido = await tx.codigos.consumir(
-          usuario.id,
-          tokens.resumir(normalizarCodigo(codigo)),
-          dep.agora(),
-        );
+        const valido = await tx.codigos.consumir(usuario.id, codigoHash, dep.agora());
         if (!valido) throw new CodigoInvalido();
         await tx.usuarios.trocarSenha(usuario.id, senhaHash);
         await tx.sessoes.removerDoUsuario(usuario.id);
@@ -343,6 +361,7 @@ export function criarAutenticacao(dep: DependenciasDeAutenticacao): Autenticacao
             await tx.aulas.cancelar(aula.id);
           }
         }
+        await tx.pacotes.remover(alunoId);
         await tx.alunos.salvar({ id: alunoId, nome: NOME_DE_ALUNO_REMOVIDO });
         await tx.sessoes.removerDoUsuario(usuario.id);
         await tx.codigos.remover(usuario.id);

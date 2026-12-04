@@ -3,6 +3,7 @@ import {
   AlunoNaoEncontrado,
   AulaJaCancelada,
   AulaNaoEncontrada,
+  CancelamentoNoPassado,
   HorarioComAulaReservada,
   HorarioForaDaGrade,
   HorarioIndisponivel,
@@ -53,6 +54,35 @@ describe('listarAlunos e registrarPacote', () => {
     const { casos } = criarAmbiente();
 
     await expect(casos.registrarPacote('fantasma', 5)).rejects.toBeInstanceOf(AlunoNaoEncontrado);
+  });
+
+  it('omite aluno removido da lista e recusa pacote e reserva para ele', async () => {
+    const ambiente = criarAmbiente();
+    const aluno = await ambiente.autenticacao.cadastrarAluno({
+      nome: 'Ana',
+      email: 'ana@exemplo.com',
+      senha: 'senha-da-ana',
+    });
+    const sessao = await ambiente.autenticacao.entrar({
+      email: 'ana@exemplo.com',
+      senha: 'senha-da-ana',
+    });
+    const identidade = await ambiente.autenticacao.identificar(sessao.token);
+    await ambiente.casos.registrarPacote(aluno.id, 3);
+    await ambiente.casos.publicarDisponibilidade([H10]);
+
+    await ambiente.autenticacao.excluirConta({
+      usuarioId: identidade.usuarioId,
+      senha: 'senha-da-ana',
+    });
+
+    expect(await ambiente.casos.listarAlunos()).toEqual([]);
+    await expect(ambiente.casos.registrarPacote(aluno.id, 2)).rejects.toBeInstanceOf(
+      AlunoNaoEncontrado,
+    );
+    await expect(ambiente.casos.reservarAula(aluno.id, H10)).rejects.toBeInstanceOf(
+      AlunoNaoEncontrado,
+    );
   });
 });
 
@@ -188,6 +218,18 @@ describe('cancelarAula (R6)', () => {
 
     await expect(ambiente.casos.cancelarAula(aula.id)).rejects.toBeInstanceOf(AulaJaCancelada);
     expect((await ambiente.repositorios.pacotes.buscarPorAluno(aluno.id))?.saldo).toBe(1);
+  });
+
+  it('recusa cancelar aula que já começou ou já passou', async () => {
+    const ambiente = criarAmbiente();
+    const aluno = await alunoComPacote(ambiente, 1);
+    await ambiente.casos.publicarDisponibilidade([H10]);
+    const { aula } = await ambiente.casos.reservarAula(aluno.id, H10);
+    ambiente.relogio.agora = H10;
+
+    await expect(ambiente.casos.cancelarAula(aula.id)).rejects.toBeInstanceOf(CancelamentoNoPassado);
+    expect((await ambiente.repositorios.aulas.buscarPorId(aula.id))?.status).toBe('reservada');
+    expect((await ambiente.repositorios.pacotes.buscarPorAluno(aluno.id))?.saldo).toBe(0);
   });
 
   it('recusa aula que não existe', async () => {

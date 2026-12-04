@@ -33,7 +33,8 @@ export function autenticacaoRoutes(
           },
         },
       },
-      async (req, res) => res.status(201).send(await autenticacao.cadastrarAluno(req.body)),
+      async (req, res) =>
+        res.status(201).send(await autenticacao.cadastrarAluno({ ...req.body, origem: req.ip })),
     );
 
     // Só o administrador cria instrutor. O administrador nasce do comando `criar-admin`.

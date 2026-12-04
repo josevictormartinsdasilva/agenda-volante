@@ -107,6 +107,11 @@ class CodigoPrisma implements CodigoDeRedefinicaoRepository {
     await this.db.codigoDeRedefinicao.upsert({ where: { usuarioId }, create: codigo, update: dados });
   }
 
+  async buscar(usuarioId: string): Promise<CodigoDeRedefinicao | undefined> {
+    const codigo = await this.db.codigoDeRedefinicao.findUnique({ where: { usuarioId } });
+    return codigo ?? undefined;
+  }
+
   async consumir(usuarioId: string, codigoHash: string, agora: Date): Promise<boolean> {
     const { count } = await this.db.codigoDeRedefinicao.deleteMany({
       where: { usuarioId, codigoHash, expiraEm: { gt: agora } },
@@ -116,6 +121,13 @@ class CodigoPrisma implements CodigoDeRedefinicaoRepository {
 
   async remover(usuarioId: string): Promise<void> {
     await this.db.codigoDeRedefinicao.deleteMany({ where: { usuarioId } });
+  }
+
+  async removerExpirados(ate: Date): Promise<number> {
+    const { count } = await this.db.codigoDeRedefinicao.deleteMany({
+      where: { expiraEm: { lte: ate } },
+    });
+    return count;
   }
 }
 
@@ -184,6 +196,10 @@ class PacotePrisma implements PacoteRepository {
 
   async listar(): Promise<Pacote[]> {
     return this.db.pacote.findMany();
+  }
+
+  async remover(alunoId: string): Promise<void> {
+    await this.db.pacote.deleteMany({ where: { alunoId } });
   }
 }
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cancelarAula, reservarAula } from '../../src/domain/agenda.js';
 import {
   AulaJaCancelada,
+  CancelamentoNoPassado,
   HorarioForaDaGrade,
   HorarioIndisponivel,
   HorarioNoPassado,
@@ -156,6 +157,17 @@ describe('cancelarAula', () => {
     expect(() => cancelarAula({ aula: jaCancelada, pacote: pacote(4), agora }, politica)).toThrow(
       AulaJaCancelada,
     );
+  });
+
+  it('recusa cancelar uma aula que já começou ou já passou', () => {
+    const pacoteOriginal = pacote(4);
+    expect(() => cancelarAula({ aula, pacote: pacoteOriginal, agora: SEGUNDA_7H }, politica)).toThrow(
+      CancelamentoNoPassado,
+    );
+    expect(() =>
+      cancelarAula({ aula, pacote: pacoteOriginal, agora: new Date('2026-11-09T12:00:00.000Z') }, politica),
+    ).toThrow(CancelamentoNoPassado);
+    expect(pacoteOriginal.saldo).toBe(4);
   });
 
   it('não altera a aula nem o pacote recebidos', () => {

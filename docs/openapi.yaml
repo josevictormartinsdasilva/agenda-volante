@@ -179,6 +179,14 @@ paths:
                 $ref: '#/components/schemas/Erro'
               example:
                 erro: Essa aula já foi cancelada
+        '422':
+          description: A aula já começou ou já passou
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Erro'
+              example:
+                erro: Não é possível cancelar uma aula que já começou ou já passou
 
   /horarios-livres:
     get:
@@ -346,9 +354,10 @@ paths:
       summary: Cadastra um aluno com conta de acesso
       description: |
         Pública: o próprio aluno cria a conta com nome, e-mail e senha (mínimo de 8
-        caracteres). O e-mail identifica a conta sem diferenciar maiúsculas. A senha nunca é
+        caracteres). Espaços nas pontas do nome são removidos (nome vazio responde `400`).
+        O e-mail identifica a conta sem diferenciar maiúsculas. A senha nunca é
         devolvida nem guardada (só o hash). O aluno só reserva depois que o instrutor
-        registrar um pacote.
+        registrar um pacote. Sujeita a limite de cadastros por IP (`429`).
       security: []
       requestBody:
         required: true
@@ -381,11 +390,13 @@ paths:
                 $ref: '#/components/schemas/Erro'
               example:
                 erro: Já existe uma conta com esse e-mail
+        '429':
+          $ref: '#/components/responses/MuitasTentativas'
     get:
       tags: [Alunos]
       operationId: listarAlunos
       summary: Lista os alunos (instrutor)
-      description: Alunos em ordem de nome, com o e-mail da conta e o saldo do pacote. Serve para o instrutor achar o aluno ao registrar um pacote.
+      description: Alunos ativos em ordem de nome, com o e-mail da conta e o saldo do pacote (alunos que excluíram a conta são omitidos). Serve para o instrutor achar o aluno ao registrar um pacote.
       security:
         - tokenDeSessao: []
         - cookieDeSessao: []
@@ -497,10 +508,10 @@ paths:
       operationId: excluirConta
       summary: Exclui a própria conta (aluno)
       description: |
-        O aluno confirma a senha e a conta é excluída: e-mail, senha e sessões somem, o nome
-        vira "Aluno removido" e as aulas futuras são canceladas (o horário volta a ficar
-        livre). As aulas que já aconteceram ficam no histórico do instrutor, sem o nome.
-        Instrutor e administrador recebem `403`.
+        O aluno confirma a senha e a conta é excluída: e-mail, senha, sessões e pacote
+        somem, o nome vira "Aluno removido" e as aulas futuras são canceladas (o horário
+        volta a ficar livre). As aulas que já aconteceram ficam no histórico do instrutor,
+        sem o nome. Instrutor e administrador recebem `403`.
       security:
         - tokenDeSessao: []
         - cookieDeSessao: []
@@ -1042,6 +1053,7 @@ components:
         quantidade:
           type: integer
           minimum: 1
+          maximum: 1000
     Aula:
       type: object
       required: [id, alunoId, inicio, fim, status]
@@ -1097,6 +1109,7 @@ components:
         inicios:
           type: array
           minItems: 1
+          maxItems: 500
           items:
             type: string
             format: date-time

@@ -39,6 +39,8 @@ export interface UsuarioRepository {
 export interface CodigoDeRedefinicaoRepository {
   /** Grava o código da conta, substituindo o anterior: só o mais novo vale. */
   salvar(codigo: CodigoDeRedefinicao): Promise<void>;
+  /** Consulta o código atual da conta, sem consumi-lo. */
+  buscar(usuarioId: string): Promise<CodigoDeRedefinicao | undefined>;
   /**
    * Apaga o código se ele for o da conta e ainda valer em `agora`, numa operação só.
    * Devolve se apagou: de dois consumos simultâneos, só um recebe `true`.
@@ -46,6 +48,8 @@ export interface CodigoDeRedefinicaoRepository {
   consumir(usuarioId: string, codigoHash: string, agora: Date): Promise<boolean>;
   /** Idempotente. */
   remover(usuarioId: string): Promise<void>;
+  /** Remove os códigos que expiram até `ate` (inclusive). Devolve quantos removeu. */
+  removerExpirados(ate: Date): Promise<number>;
 }
 
 export interface SessaoRepository {
@@ -75,6 +79,8 @@ export interface PacoteRepository {
   buscarPorAluno(alunoId: string): Promise<Pacote | undefined>;
   /** Todos os pacotes (um por aluno que já recebeu crédito). */
   listar(): Promise<Pacote[]>;
+  /** Remove o pacote do aluno (idempotente). */
+  remover(alunoId: string): Promise<void>;
 }
 
 export interface DisponibilidadeRepository {

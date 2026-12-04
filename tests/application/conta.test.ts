@@ -7,7 +7,11 @@ import {
   NaoAutenticado,
   SenhaIncorreta,
 } from '../../src/domain/erros.js';
-import { criarAluno, criarAmbiente, type Ambiente } from '../helpers.js';
+import { criarAutenticacao } from '../../src/application/autenticacao.js';
+import { criarLimitesDeLogin } from '../../src/application/limite-de-tentativas.js';
+import { criarRepositoriosEmMemoria } from '../../src/infra/memoria/repositorios-em-memoria.js';
+import { gerarCodigoCurto, gerarToken, resumirToken } from '../../src/seguranca/token.js';
+import { criarAluno, criarAmbiente, senhasDeTeste, type Ambiente } from '../helpers.js';
 
 const ANA = { nome: 'Ana', email: 'ana@exemplo.com', senha: 'senha-da-ana' };
 const H10 = new Date('2026-11-20T13:00:00.000Z'); // futuro em relação ao "agora" de teste
@@ -173,6 +177,65 @@ describe('código de redefinição gerado pelo instrutor', () => {
     ).rejects.toBeInstanceOf(CodigoInvalido);
   });
 
+  it('não calcula hash de senha quando o código é inválido ou expirado (sem vazamento por tempo)', async () => {
+    const gerarHash = vi.fn(senhasDeTeste.gerarHash);
+    const agora = { valor: new Date('2026-11-10T12:00:00.000Z') };
+    let seq = 0;
+    const autenticacao = criarAutenticacao({
+      repositorios: criarRepositoriosEmMemoria(),
+      senhas: { gerarHash, conferir: senhasDeTeste.conferir },
+      tokens: { gerar: gerarToken, resumir: resumirToken, gerarCodigo: gerarCodigoCurto },
+      sessaoDuracaoHoras: 24,
+      codigoDuracaoMinutos: 60,
+      limites: criarLimitesDeLogin(
+        { maxTentativasPorEmail: 5, maxTentativasPorOrigem: 20, janelaMinutos: 15 },
+        () => agora.valor,
+      ),
+      agora: () => agora.valor,
+      gerarId: () => `id-${++seq}`,
+    });
+    const aluno = await autenticacao.cadastrarAluno(ANA);
+    const { codigo } = await autenticacao.gerarCodigoDeRedefinicao(aluno.id);
+    gerarHash.mockClear();
+
+    await expect(
+      autenticacao.redefinirSenha({ email: 'ninguem@exemplo.com', codigo: 'AAAA-AAAA', novaSenha: 'x'.repeat(8) }),
+    ).rejects.toBeInstanceOf(CodigoInvalido);
+    await expect(
+      autenticacao.redefinirSenha({ email: ANA.email, codigo: 'AAAA-AAAA', novaSenha: 'x'.repeat(8) }),
+    ).rejects.toBeInstanceOf(CodigoInvalido);
+    agora.valor = new Date('2026-11-10T13:00:00.000Z');
+    await expect(
+      autenticacao.redefinirSenha({ email: ANA.email, codigo, novaSenha: 'x'.repeat(8) }),
+    ).rejects.toBeInstanceOf(CodigoInvalido);
+
+    expect(gerarHash).not.toHaveBeenCalled();
+  });
+
+  it('limparCodigosExpirados remove só os códigos vencidos e devolve quantos foram', async () => {
+    const ambiente = criarAmbiente(new Date('2026-11-10T12:00:00.000Z'));
+    const ana = await ambiente.autenticacao.cadastrarAluno(ANA);
+    const bia = await ambiente.autenticacao.cadastrarAluno({
+      nome: 'Bia',
+      email: 'bia@exemplo.com',
+      senha: 'senha-da-bia',
+    });
+    await ambiente.autenticacao.gerarCodigoDeRedefinicao(ana.id);
+    ambiente.relogio.agora = new Date('2026-11-10T12:30:00.000Z');
+    const daBia = await ambiente.autenticacao.gerarCodigoDeRedefinicao(bia.id);
+
+    ambiente.relogio.agora = new Date('2026-11-10T13:00:00.000Z');
+    expect(await ambiente.autenticacao.limparCodigosExpirados()).toBe(1);
+
+    await expect(
+      ambiente.autenticacao.redefinirSenha({
+        email: 'bia@exemplo.com',
+        codigo: daBia.codigo,
+        novaSenha: 'senha-nova-da-bia',
+      }),
+    ).resolves.toBeUndefined();
+  });
+
   it('tentativas de código contam no limite: 5 erros por e-mail bloqueiam', async () => {
     const ambiente = criarAmbiente();
     await anaLogada(ambiente);
@@ -255,6 +318,7 @@ describe('excluirConta (aluno)', () => {
       id: aluno.id,
       nome: 'Aluno removido',
     });
+    expect(await ambiente.repositorios.pacotes.buscarPorAluno(aluno.id)).toBeUndefined();
     expect((await ambiente.repositorios.aulas.buscarPorId(futura.id))?.status).toBe('cancelada');
     expect(await ambiente.casos.consultarHorariosLivres('2026-11-20')).toEqual([H10]);
     // O histórico do que já aconteceu fica com o instrutor, sem o nome.

@@ -17,8 +17,14 @@ function criarDbFalso() {
     aluno: { upsert: vi.fn(), findUnique: vi.fn(), findMany: vi.fn() },
     usuario: { create: vi.fn(), findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn(), delete: vi.fn() },
     sessao: { create: vi.fn(), findUnique: vi.fn(), deleteMany: vi.fn() },
-    codigoDeRedefinicao: { upsert: vi.fn(), deleteMany: vi.fn() },
-    pacote: { upsert: vi.fn(), updateManyAndReturn: vi.fn(), findUnique: vi.fn(), findMany: vi.fn() },
+    codigoDeRedefinicao: { upsert: vi.fn(), findUnique: vi.fn(), deleteMany: vi.fn() },
+    pacote: {
+      upsert: vi.fn(),
+      updateManyAndReturn: vi.fn(),
+      findUnique: vi.fn(),
+      findMany: vi.fn(),
+      deleteMany: vi.fn(),
+    },
     disponibilidade: { createMany: vi.fn(), findMany: vi.fn(), deleteMany: vi.fn() },
     aula: { upsert: vi.fn(), updateMany: vi.fn(), findUnique: vi.fn(), findMany: vi.fn() },
     $queryRaw: vi.fn(),
@@ -116,28 +122,37 @@ describe('adaptador Prisma', () => {
     expect(db.sessao.deleteMany).toHaveBeenCalledWith({ where: { usuarioId: 'u1' } });
   });
 
-  it('código: salva por usuário e consome com um DELETE condicionado ao código e à validade', async () => {
+  it('código: salva, busca, consome condicionalmente e remove expirados', async () => {
     const { db, repos } = criarDbFalso();
     const codigo = { usuarioId: 'u1', codigoHash: 'h', expiraEm: H11 };
+    db.codigoDeRedefinicao.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce(codigo);
     db.codigoDeRedefinicao.deleteMany
       .mockResolvedValueOnce({ count: 1 })
       .mockResolvedValueOnce({ count: 0 })
-      .mockResolvedValueOnce({ count: 0 });
+      .mockResolvedValueOnce({ count: 0 })
+      .mockResolvedValueOnce({ count: 2 });
 
     await repos.codigos.salvar(codigo);
+    expect(await repos.codigos.buscar('u1')).toBeUndefined();
+    expect(await repos.codigos.buscar('u1')).toEqual(codigo);
     expect(await repos.codigos.consumir('u1', 'h', H10)).toBe(true);
     expect(await repos.codigos.consumir('u1', 'h', H10)).toBe(false);
     await repos.codigos.remover('u1');
+    expect(await repos.codigos.removerExpirados(H11)).toBe(2);
 
     expect(db.codigoDeRedefinicao.upsert).toHaveBeenCalledWith({
       where: { usuarioId: 'u1' },
       create: codigo,
       update: { codigoHash: 'h', expiraEm: H11 },
     });
+    expect(db.codigoDeRedefinicao.findUnique).toHaveBeenCalledWith({ where: { usuarioId: 'u1' } });
     expect(db.codigoDeRedefinicao.deleteMany).toHaveBeenCalledWith({
       where: { usuarioId: 'u1', codigoHash: 'h', expiraEm: { gt: H10 } },
     });
-    expect(db.codigoDeRedefinicao.deleteMany).toHaveBeenLastCalledWith({ where: { usuarioId: 'u1' } });
+    expect(db.codigoDeRedefinicao.deleteMany).toHaveBeenCalledWith({ where: { usuarioId: 'u1' } });
+    expect(db.codigoDeRedefinicao.deleteMany).toHaveBeenLastCalledWith({
+      where: { expiraEm: { lte: H11 } },
+    });
   });
 
   it('aulas do aluno: filtra pelo aluno e ordena pelo início', async () => {
@@ -148,12 +163,14 @@ describe('adaptador Prisma', () => {
     expect(db.aula.findMany).toHaveBeenCalledWith({ where: { alunoId: 'ana' }, orderBy: { inicio: 'asc' } });
   });
 
-  it('pacotes: lista todos', async () => {
+  it('pacotes: lista todos e remove por aluno com deleteMany', async () => {
     const { db, repos } = criarDbFalso();
     db.pacote.findMany.mockResolvedValue([{ alunoId: 'ana', saldo: 2 }]);
 
     expect(await repos.pacotes.listar()).toEqual([{ alunoId: 'ana', saldo: 2 }]);
+    await repos.pacotes.remover('ana');
     expect(db.pacote.findMany).toHaveBeenCalledWith();
+    expect(db.pacote.deleteMany).toHaveBeenCalledWith({ where: { alunoId: 'ana' } });
   });
 
   it('repassa qualquer outro erro sem disfarçá-lo de horário ocupado', async () => {
