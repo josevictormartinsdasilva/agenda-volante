@@ -327,9 +327,8 @@ Levantados na revisão final do código, em ordem aproximada de prioridade:
 - **Idempotência em `POST /aulas`:** com internet instável no celular, um reenvio da mesma
   reserva volta como `409`. Aceitar um cabeçalho `Idempotency-Key` devolveria a resposta
   original
-- **Limites e proteção de entrada:** `inicios` em `/disponibilidades` não tem `maxItems`, e
-  `nome` não tem `maxLength`; faltam limite de requisições e política de CORS. Também
-  versionar a API (`/v1`) e padronizar os erros no formato RFC 9457
+- **Limites e proteção de entrada:** faltam limite global de requisições e política de CORS.
+  Também versionar a API (`/v1`) e padronizar os erros no formato RFC 9457
 - **Extrato de créditos:** `Pacote.saldo` é um contador mutável. Um registro de movimentações
   (compra, reserva, devolução, consumo) daria auditoria e explicaria qualquer saldo
 - **Observabilidade de negócio:** só existe a métrica de duração HTTP. Contadores de reservas,

@@ -71,14 +71,20 @@ export function carregarConfig(env: NodeJS.ProcessEnv = process.env): Config {
       'DATABASE_URL é obrigatória em produção (NODE_ENV=production): sem ela os dados ficariam só em memória',
     );
   }
+  const duracaoAulaMinutos = positivo('DURACAO_AULA_MINUTOS', 50, env);
+  if (duracaoAulaMinutos > 60) {
+    throw new Error(
+      `Variável de ambiente DURACAO_AULA_MINUTOS inválida: "${env.DURACAO_AULA_MINUTOS}" (use um inteiro de 1 a 60)`,
+    );
+  }
   return {
     port: inteiro('PORT', 3000, env),
     host: env.HOST ?? '0.0.0.0',
     logLevel: env.LOG_LEVEL ?? 'info',
     databaseUrl,
     cancelamentoAntecedenciaHoras: inteiro('CANCELAMENTO_ANTECEDENCIA_HORAS', 48, env),
-    duracaoAulaMinutos: inteiro('DURACAO_AULA_MINUTOS', 50, env),
-    sessaoDuracaoHoras: inteiro('SESSAO_DURACAO_HORAS', 168, env),
+    duracaoAulaMinutos,
+    sessaoDuracaoHoras: positivo('SESSAO_DURACAO_HORAS', 168, env),
     codigoRedefinicaoMinutos: positivo('CODIGO_REDEFINICAO_MINUTOS', 60, env),
     cookieSeguro: booleano('COOKIE_SEGURO', true, env),
     metricsPort: inteiro('METRICS_PORT', 9100, env),
