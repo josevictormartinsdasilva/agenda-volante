@@ -132,7 +132,7 @@ describe('deploy/restaurar.sh', () => {
     expect(scriptDeRestauracao).toMatch(/umask 077/);
     expect(scriptDeRestauracao).toMatch(/DROP SCHEMA public CASCADE/);
     expect(scriptDeRestauracao).toMatch(/CREATE SCHEMA public/);
-    expect(scriptDeRestauracao).toMatch(/pg_restore[^\n]*--no-owner[^\n]*--no-privileges/);
+    expect(scriptDeRestauracao).toMatch(/pg_restore[^\n]*--no-owner[^\n]*--no-privileges[^\n]*-f -/);
     expect(scriptDeRestauracao).toMatch(/psql[^\n]*--single-transaction[^\n]*ON_ERROR_STOP=1/);
     expect(scriptDeRestauracao).toMatch(/docker compose up -d --wait api/);
   });

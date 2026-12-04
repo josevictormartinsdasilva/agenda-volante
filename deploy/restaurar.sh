@@ -46,7 +46,7 @@ if ! docker compose exec -T backup sh -eu -c '
   tmp=$(mktemp)
   trap '\''rm -f "$tmp"'\'' EXIT
   printf '\''DROP SCHEMA public CASCADE;\nCREATE SCHEMA public;\n'\'' > "$tmp"
-  pg_restore --no-owner --no-privileges >> "$tmp"
+  pg_restore --no-owner --no-privileges -f - >> "$tmp"
   psql --single-transaction -v ON_ERROR_STOP=1 --dbname="$PGDATABASE" -f "$tmp"
 ' < "$arquivo"; then
   echo "A restauração falhou e foi desfeita; o banco continua como antes." >&2
