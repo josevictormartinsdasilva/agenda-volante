@@ -14,6 +14,16 @@ set -u
 umask 077
 
 RETENCAO_DIAS="${BACKUP_RETENCAO_DIAS:-14}"
+case "$RETENCAO_DIAS" in
+  ''|*[!0-9]*)
+    echo "backup: BACKUP_RETENCAO_DIAS inválida: $RETENCAO_DIAS (use um inteiro >= 1)" >&2
+    exit 1
+    ;;
+esac
+if [ "$RETENCAO_DIAS" -lt 1 ]; then
+  echo "backup: BACKUP_RETENCAO_DIAS inválida: $RETENCAO_DIAS (use um inteiro >= 1)" >&2
+  exit 1
+fi
 
 copiar() {
   final="/backups/agenda-$(date -u +%Y-%m-%dT%H%M%SZ).dump"

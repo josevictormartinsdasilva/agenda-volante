@@ -33,15 +33,22 @@ docker compose exec -T backup sh /usr/local/bin/backup.sh agora
 # Sem a API, ninguém grava no meio da restauração.
 docker compose stop api
 
-# --clean --if-exists apaga cada tabela antes de recriá-la; --single-transaction faz tudo
-# ou nada: se algo falhar no meio, o banco fica como estava. As migrations da cópia vêm
-# junto, e a API aplica ao subir as que forem mais novas que ela.
-# Aspas simples: o $PGDATABASE é o do contêiner, não o deste shell. Sem --dbname, o
-# pg_restore só imprimiria o SQL em vez de restaurar.
+# Recria o schema public limpo e restaura o dump numa transação única:
+# - apaga inclusive tabelas/enums de migrations mais novas que não existem no .dump
+#   (pg_restore --clean só apagaria os objetos presentes na cópia);
+# - com --single-transaction e ON_ERROR_STOP=1, qualquer falha desfaz tudo,
+#   inclusive o DROP SCHEMA, deixando o banco como estava.
+# As migrations da cópia vêm junto, e a API aplica ao subir as que forem mais novas.
+# Aspas simples: o $PGDATABASE é o do contêiner, não o deste shell.
 # shellcheck disable=SC2016
-if ! docker compose exec -T backup sh -c \
-  'pg_restore --clean --if-exists --single-transaction --no-owner --dbname="$PGDATABASE"' \
-  < "$arquivo"; then
+if ! docker compose exec -T backup sh -eu -c '
+  umask 077
+  tmp=$(mktemp)
+  trap '\''rm -f "$tmp"'\'' EXIT
+  printf '\''DROP SCHEMA public CASCADE;\nCREATE SCHEMA public;\n'\'' > "$tmp"
+  pg_restore --no-owner --no-privileges >> "$tmp"
+  psql --single-transaction -v ON_ERROR_STOP=1 --dbname="$PGDATABASE" -f "$tmp"
+' < "$arquivo"; then
   echo "A restauração falhou e foi desfeita; o banco continua como antes." >&2
   docker compose up -d --wait api
   exit 1
