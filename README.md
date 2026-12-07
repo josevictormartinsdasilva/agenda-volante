@@ -213,9 +213,9 @@ Fluxo principal (contrato completo em [`docs/openapi.yaml`](docs/openapi.yaml)):
 | Aluno cria a conta; todos fazem login e logout | `POST /alunos`, `POST /sessoes`, `DELETE /sessoes/atual` |
 | Qualquer conta troca a própria senha; o aluno exclui a própria conta | `POST /conta/senha`, `DELETE /conta` |
 | Instrutor gera código para o aluno que esqueceu a senha; o aluno redefine | `POST /alunos/{id}/codigo-de-redefinicao`, `POST /senha/redefinicao` |
-| Aluno vê as próprias aulas e o saldo | `GET /minhas-aulas` |
+| Aluno vê as próprias aulas, o saldo e o extrato de créditos | `GET /minhas-aulas`, `GET /meu-extrato` |
 | A interface pergunta quem está logado | `GET /sessoes/atual` |
-| Instrutor lista os alunos e registra o pacote de aulas | `GET /alunos`, `POST /alunos/{id}/pacote` |
+| Instrutor lista os alunos, registra o pacote e consulta o extrato | `GET /alunos`, `POST /alunos/{id}/pacote`, `GET /alunos/{id}/extrato` |
 | Instrutor publica a disponibilidade | `POST /disponibilidades` |
 | Instrutor retira um horário (com aula reservada, só confirmando: a aula é cancelada e o crédito volta) | `POST /disponibilidades/retirar` |
 | Aluno consulta os horários livres | `GET /horarios-livres` |
@@ -264,6 +264,10 @@ Fluxo principal (contrato completo em [`docs/openapi.yaml`](docs/openapi.yaml)):
   banco ao subir e a cada 24 h, confere cada cópia antes de aceitá-la e fica `unhealthy`
   se a mais nova passar de 26 h; a CI copia, restaura e confere os dados. ADR em
   [`docs/adr/0009-backup-do-banco-em-servico-do-compose.md`](docs/adr/0009-backup-do-banco-em-servico-do-compose.md).
+- **Extrato de créditos:** cada alteração ou consumo de crédito (`compra`, `reserva`,
+  `devolucao`, `consumo`, `exclusao`) gera uma linha imutável em `MovimentacaoDeCredito` na
+  mesma transação que altera `Pacote.saldo`, mantendo `SUM(delta) === saldo`. ADR em
+  [`docs/adr/0010-extrato-de-creditos.md`](docs/adr/0010-extrato-de-creditos.md).
 
 ## Estrutura
 
@@ -327,8 +331,6 @@ Levantados na revisão final do código, em ordem aproximada de prioridade:
   original
 - **Limites e proteção de entrada:** faltam limite global de requisições e política de CORS.
   Também versionar a API (`/v1`) e padronizar os erros no formato RFC 9457
-- **Extrato de créditos:** `Pacote.saldo` é um contador mutável. Um registro de movimentações
-  (compra, reserva, devolução, consumo) daria auditoria e explicaria qualquer saldo
 - **Observabilidade de negócio:** só existe a métrica de duração HTTP. Contadores de reservas,
   cancelamentos e recusas por regra (`SaldoInsuficiente`, `HorarioOcupado`), além de um
   identificador de correlação nos logs, mostrariam o uso real

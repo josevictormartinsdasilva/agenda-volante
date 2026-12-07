@@ -75,7 +75,7 @@ git checkout -b docs/validacoes-docker-e-k6
 - [ ] Validar `docs/lgpd.md` (base legal, consentimento e retenção de backups) antes de cadastrar alunos reais
 
 ### Próximas evoluções de código (escolher 1 por branch — fila de `README.md`)
-- [ ] **Extrato de créditos:** histórico auditável de compra, reserva, devolução e consumo de aulas
+- [x] **Extrato de créditos:** histórico auditável de compra, reserva, devolução e consumo de aulas (etapa 8, ADR 0010)
 - [ ] **Idempotência em `POST /aulas`:** cabeçalho `Idempotency-Key` para reenvios em rede móvel instável
 - [ ] **Direitos LGPD na API:** alterar nome/e-mail e exportar os próprios dados
 - [ ] **Tela do administrador:** cadastro de instrutores pela interface web
