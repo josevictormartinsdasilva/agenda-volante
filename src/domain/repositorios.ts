@@ -35,6 +35,11 @@ export interface UsuarioRepository {
   buscarPorAluno(alunoId: string): Promise<Usuario | undefined>;
   listarPorPapel(papel: Papel): Promise<Usuario[]>;
   trocarSenha(id: string, senhaHash: string): Promise<void>;
+  /**
+   * Atualiza o e-mail da conta. Lança `EmailJaCadastrado` se o novo e-mail já pertence a
+   * outra conta (unicidade garantida pelo armazenamento).
+   */
+  trocarEmail(id: string, email: string): Promise<void>;
   remover(id: string): Promise<void>;
 }
 

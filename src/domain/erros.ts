@@ -94,6 +94,13 @@ export class ChaveDeIdempotenciaInvalida extends ErroDeDominio {
   }
 }
 
+/** Pedido de atualização de conta sem campos válidos ou sem senha atual ao trocar o e-mail. */
+export class AtualizacaoDeContaInvalida extends ErroDeDominio {
+  constructor(mensagem: string) {
+    super(mensagem);
+  }
+}
+
 /** A mesma Idempotency-Key foi reutilizada para um pedido diferente (outro horário ou aluno). */
 export class ConflitoDeIdempotencia extends ErroDeDominio {
   constructor() {

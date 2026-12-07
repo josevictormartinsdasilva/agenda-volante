@@ -142,8 +142,17 @@ export function contratoDeRepositorios(
       await repos.usuarios.trocarSenha('u-ana', 'hash-novo');
       expect((await repos.usuarios.buscarPorEmail('ana@exemplo.com'))?.senhaHash).toBe('hash-novo');
 
-      await repos.usuarios.remover('u-ana');
+      await expect(
+        repos.usuarios.trocarEmail('u-ana', 'instrutor@exemplo.com'),
+      ).rejects.toBeInstanceOf(EmailJaCadastrado);
+      await repos.usuarios.trocarEmail('u-ana', 'ana.nova@exemplo.com');
       expect(await repos.usuarios.buscarPorEmail('ana@exemplo.com')).toBeUndefined();
+      expect((await repos.usuarios.buscarPorEmail('ana.nova@exemplo.com'))?.id).toBe('u-ana');
+      // Trocar para o mesmo e-mail é idempotente.
+      await expect(repos.usuarios.trocarEmail('u-ana', 'ana.nova@exemplo.com')).resolves.toBeUndefined();
+
+      await repos.usuarios.remover('u-ana');
+      expect(await repos.usuarios.buscarPorEmail('ana.nova@exemplo.com')).toBeUndefined();
       expect(await repos.usuarios.buscarPorId('u-instrutor')).toEqual(CONTA_DO_INSTRUTOR);
     });
 

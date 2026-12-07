@@ -18,6 +18,37 @@ export function contaRoutes(
   cookie: OpcoesDoCookie = COOKIE_PADRAO,
 ) {
   return async (app: FastifyInstance): Promise<void> => {
+    // Acesso e portabilidade dos dados do próprio titular (LGPD art. 18, II e V).
+    app.get(
+      '/conta/dados',
+      { onRequest: guarda('admin', 'instrutor', 'aluno') },
+      async (req) => autenticacao.exportarDados(identidadeDe(req).usuarioId),
+    );
+
+    // Correção de nome (aluno) e/ou e-mail (LGPD art. 18, III). Trocar e-mail exige senhaAtual.
+    app.patch<{ Body: { nome?: string; email?: string; senhaAtual?: string } }>(
+      '/conta',
+      {
+        onRequest: guarda('admin', 'instrutor', 'aluno'),
+        schema: {
+          body: {
+            type: 'object',
+            properties: {
+              nome: { type: 'string', minLength: 1, maxLength: 120 },
+              email: { type: 'string', format: 'email', maxLength: 254 },
+              senhaAtual: { type: 'string', minLength: 1, maxLength: 128 },
+            },
+          },
+        },
+      },
+      async (req) =>
+        autenticacao.atualizarConta({
+          usuarioId: identidadeDe(req).usuarioId,
+          ...req.body,
+          tokenAtual: tokenDaRequisicao(req),
+        }),
+    );
+
     // Qualquer conta troca a própria senha, confirmando a atual.
     app.post<{ Body: { senhaAtual: string; novaSenha: string } }>(
       '/conta/senha',

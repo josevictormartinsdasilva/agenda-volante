@@ -2,6 +2,7 @@ import type { FastifyError, FastifyReply, FastifyRequest } from 'fastify';
 import {
   AcessoNegado,
   AlunoNaoEncontrado,
+  AtualizacaoDeContaInvalida,
   AulaJaCancelada,
   AulaNaoEncontrada,
   CancelamentoNoPassado,
@@ -33,6 +34,7 @@ const STATUS_POR_ERRO: ReadonlyArray<readonly [ClasseDeErro, number]> = [
   [DataInvalida, 400],
   [NomeInvalido, 400],
   [ChaveDeIdempotenciaInvalida, 400],
+  [AtualizacaoDeContaInvalida, 400],
   [CodigoInvalido, 400],
   [CredenciaisInvalidas, 401],
   [NaoAutenticado, 401],

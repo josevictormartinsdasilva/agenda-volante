@@ -25,8 +25,9 @@ do país seria transferência internacional (art. 33) e precisaria de base próp
 | E-mail | `Usuario.email` | Identificar a conta no login (aluno, instrutor e administrador) |
 | Hash da senha | `Usuario.senhaHash` | Conferir a senha no login. A senha em si nunca é guardada (scrypt com sal) |
 | Sessões | `Sessao` | Manter o login. Guarda o resumo (SHA-256) do token, o papel e a validade |
-| Código de redefinição | `CodigoDeRedefinicao` | Redefinir a senha esquecida. Guarda o resumo do código e a validade (1 hora); apagado no uso |
-| Aulas e saldo | `Aula`, `Pacote` | O serviço em si: agenda e créditos |
+| Código de redefinição | `CodigoDeRedefinicao` | Redefinir a senha esquecida. Guarda o resumo (SHA-256) do código e a validade (1 hora); apagado no uso |
+| Aulas, saldo e extrato | `Aula`, `Pacote`, `MovimentacaoDeCredito` | O serviço em si: agenda, créditos e histórico auditável de movimentações (ADR 0010) |
+| Chave de idempotência | `ChaveDeIdempotencia` | Evitar reserva duplicada em reenvio de rede (ADR 0011). Expira em `IDEMPOTENCIA_DURACAO_HORAS` (padrão 24 h) e sai junto da conta |
 
 **No navegador:** um único cookie, `sessao`, com o token do login (`HttpOnly`, só para este
 site, vence com a sessão). É estritamente necessário para o login funcionar; não há cookie
@@ -57,13 +58,10 @@ ele precisa de base própria antes de ser implementado.
 
 | Direito (art. 18) | Situação |
 |---|---|
-| Acesso aos dados | Parcial: o aluno vê as próprias aulas e o saldo (`GET /minhas-aulas`); não há endpoint com nome e e-mail |
-| Correção | Parcial: a senha muda (`POST /conta/senha`); **falta** corrigir nome e e-mail |
-| Eliminação | Implementado: `DELETE /conta` apaga a conta e anonimiza o aluno. As aulas passadas ficam, sem o nome, como histórico do instrutor (**a validar**: se isso basta como anonimização) |
-| Portabilidade | **Falta** |
-
-Enquanto esses fluxos não existem, o pedido é atendido à mão pelo instrutor ou por mim,
-direto no banco. Isso serve para um piloto pequeno, não para vender o sistema.
+| Acesso aos dados | Implementado: `GET /conta/dados` devolve perfil (nome, e-mail, papel), saldo, aulas e extrato do titular logado, sem hashes nem tokens; acessível também pela tela "Conta" |
+| Correção | Implementado: `PATCH /conta` corrige nome (aluno) e e-mail (exigindo senha atual, invalidando código pendente e derrubando outras sessões) e `POST /conta/senha` troca a senha; ambos disponíveis na tela "Conta" |
+| Eliminação | Implementado: `DELETE /conta` apaga a conta, as sessões, os códigos, as chaves de idempotência e o pacote, e anonimiza o aluno. As aulas passadas ficam, sem o nome, como histórico do instrutor (**a validar**: se isso basta como anonimização) |
+| Portabilidade | Implementado: `GET /conta/dados` exporta em JSON estruturado todos os dados pessoais do titular, com botão **"Baixar meus dados (JSON)"** na tela "Conta" |
 
 ## Segurança
 

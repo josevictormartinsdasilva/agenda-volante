@@ -1,6 +1,7 @@
 import {
   AcessoNegado,
   AlunoNaoEncontrado,
+  AtualizacaoDeContaInvalida,
   CodigoInvalido,
   ContaNaoEncontrada,
   CredenciaisInvalidas,
@@ -10,7 +11,7 @@ import {
   SenhaIncorreta,
 } from '../domain/erros.js';
 import type { Armazenamento } from '../domain/repositorios.js';
-import type { Identidade, Papel, Usuario } from '../domain/tipos.js';
+import type { Aula, Identidade, MovimentacaoDeCredito, Papel, Usuario } from '../domain/tipos.js';
 import type { LimitesDeLogin } from './limite-de-tentativas.js';
 
 const MS_POR_HORA = 3_600_000;
@@ -72,6 +73,23 @@ export interface CodigoGerado {
   expiraEm: Date;
 }
 
+/** Dados de identificação da conta (sem senha, tokens nem códigos). */
+export interface PerfilDaConta {
+  id: string;
+  email: string;
+  papel: Papel;
+  nome: string | null;
+}
+
+/** Exportação completa dos dados pessoais da conta (LGPD art. 18, II e V). */
+export interface DadosDaConta {
+  exportadoEm: Date;
+  conta: PerfilDaConta;
+  saldo: number | null;
+  aulas: Aula[];
+  movimentacoes: MovimentacaoDeCredito[];
+}
+
 export interface Autenticacao {
   cadastrarAluno(dados: {
     nome: string;
@@ -129,6 +147,22 @@ export interface Autenticacao {
    * Ainda sem rota HTTP. E-mail sem conta não envia nada e não dá erro.
    */
   solicitarRedefinicaoPorEmail(email: string): Promise<void>;
+  /**
+   * Exporta os dados pessoais do titular logado (perfil, saldo, aulas e extrato), sem
+   * nunca incluir hash de senha, tokens ou códigos (LGPD art. 18, II e V).
+   */
+  exportarDados(usuarioId: string): Promise<DadosDaConta>;
+  /**
+   * Corrige nome (aluno) e/ou e-mail da própria conta (LGPD art. 18, III). Trocar o e-mail
+   * exige `senhaAtual`, invalida código de redefinição pendente e derruba as outras sessões.
+   */
+  atualizarConta(dados: {
+    usuarioId: string;
+    nome?: string;
+    email?: string;
+    senhaAtual?: string;
+    tokenAtual?: string;
+  }): Promise<PerfilDaConta>;
   /**
    * O aluno exclui a própria conta, confirmando a senha: a conta, as sessões e o código
    * somem, o nome vira `NOME_DE_ALUNO_REMOVIDO` e as aulas futuras são canceladas. O
@@ -344,6 +378,86 @@ export function criarAutenticacao(dep: DependenciasDeAutenticacao): Autenticacao
       if (!usuario) return;
       const { codigo, expiraEm } = await emitirCodigo(usuario);
       await dep.envioDeCodigo.enviar({ email: usuario.email, codigo, expiraEm });
+    },
+
+    async exportarDados(usuarioId) {
+      const usuario = await exigirUsuario(usuarioId);
+      if (usuario.alunoId === null) {
+        return {
+          exportadoEm: dep.agora(),
+          conta: { id: usuario.id, email: usuario.email, papel: usuario.papel, nome: null },
+          saldo: null,
+          aulas: [],
+          movimentacoes: [],
+        };
+      }
+      const [aluno, pacote, aulas, movimentacoes] = await Promise.all([
+        repos.alunos.buscarPorId(usuario.alunoId),
+        repos.pacotes.buscarPorAluno(usuario.alunoId),
+        repos.aulas.listarDoAluno(usuario.alunoId),
+        repos.movimentacoes.listarDoAluno(usuario.alunoId),
+      ]);
+      return {
+        exportadoEm: dep.agora(),
+        conta: {
+          id: usuario.id,
+          email: usuario.email,
+          papel: usuario.papel,
+          nome: aluno?.nome ?? null,
+        },
+        saldo: pacote?.saldo ?? 0,
+        aulas,
+        movimentacoes,
+      };
+    },
+
+    async atualizarConta({ usuarioId, nome, email, senhaAtual, tokenAtual }) {
+      const usuario = await exigirUsuario(usuarioId);
+      if (nome === undefined && email === undefined) {
+        throw new AtualizacaoDeContaInvalida('Informe o nome ou o e-mail para atualizar');
+      }
+      if (nome !== undefined && usuario.alunoId === null) {
+        throw new AtualizacaoDeContaInvalida('Apenas contas de aluno possuem nome cadastrado');
+      }
+      const nomeLimpo = nome === undefined ? undefined : nome.trim();
+      if (nomeLimpo !== undefined && nomeLimpo.length === 0) throw new NomeInvalido();
+
+      const emailNovo = email === undefined ? undefined : normalizarEmail(email);
+      const trocandoEmail = emailNovo !== undefined && emailNovo !== usuario.email;
+      if (trocandoEmail) {
+        if (!senhaAtual) {
+          throw new AtualizacaoDeContaInvalida('Informe a senha atual para alterar o e-mail');
+        }
+        await exigirSenha(usuario, senhaAtual);
+      }
+
+      const alunoId = usuario.alunoId;
+      await repos.emTransacao(async (tx) => {
+        if (nomeLimpo !== undefined && alunoId !== null) {
+          await tx.alunos.salvar({ id: alunoId, nome: nomeLimpo });
+        }
+        if (trocandoEmail) {
+          await tx.usuarios.trocarEmail(usuario.id, emailNovo);
+          await tx.codigos.remover(usuario.id);
+          await tx.sessoes.removerDoUsuario(
+            usuario.id,
+            tokenAtual === undefined ? undefined : tokens.resumir(tokenAtual),
+          );
+        }
+      });
+
+      const nomeFinal =
+        nomeLimpo !== undefined
+          ? nomeLimpo
+          : alunoId !== null
+            ? ((await repos.alunos.buscarPorId(alunoId))?.nome ?? null)
+            : null;
+      return {
+        id: usuario.id,
+        email: trocandoEmail ? emailNovo : usuario.email,
+        papel: usuario.papel,
+        nome: nomeFinal,
+      };
     },
 
     async excluirConta({ usuarioId, senha }) {
