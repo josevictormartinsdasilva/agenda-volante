@@ -22,6 +22,8 @@ export interface Config {
   sessaoDuracaoHoras: number;
   /** Por quantos minutos vale o código de redefinição de senha que o instrutor gera. */
   codigoRedefinicaoMinutos: number;
+  /** Por quantas horas uma `Idempotency-Key` de `POST /aulas` permanece lembrada. */
+  idempotenciaDuracaoHoras: number;
   /**
    * Cookie da sessão só por HTTPS (`Secure`). Desligue apenas para usar a interface em
    * http local (o Compose desliga); em produção fica ligado.
@@ -86,6 +88,7 @@ export function carregarConfig(env: NodeJS.ProcessEnv = process.env): Config {
     duracaoAulaMinutos,
     sessaoDuracaoHoras: positivo('SESSAO_DURACAO_HORAS', 168, env),
     codigoRedefinicaoMinutos: positivo('CODIGO_REDEFINICAO_MINUTOS', 60, env),
+    idempotenciaDuracaoHoras: positivo('IDEMPOTENCIA_DURACAO_HORAS', 24, env),
     cookieSeguro: booleano('COOKIE_SEGURO', true, env),
     metricsPort: inteiro('METRICS_PORT', 9100, env),
     trustProxy: booleano('TRUST_PROXY', false, env),

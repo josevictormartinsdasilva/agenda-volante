@@ -1,11 +1,17 @@
 import { Prisma, type PrismaClient } from './generated/client.js';
-import { EmailJaCadastrado, HorarioOcupado, SaldoInsuficiente } from '../../domain/erros.js';
+import {
+  ConflitoDeIdempotencia,
+  EmailJaCadastrado,
+  HorarioOcupado,
+  SaldoInsuficiente,
+} from '../../domain/erros.js';
 import type {
   AlunoRepository,
   Armazenamento,
   AulaRepository,
   CodigoDeRedefinicaoRepository,
   DisponibilidadeRepository,
+  IdempotenciaRepository,
   MovimentacaoRepository,
   PacoteRepository,
   Repositorios,
@@ -19,6 +25,7 @@ import type {
   MovimentacaoDeCredito,
   Pacote,
   Papel,
+  RegistroDeIdempotencia,
   Sessao,
   Usuario,
 } from '../../domain/tipos.js';
@@ -221,6 +228,70 @@ class MovimentacaoPrisma implements MovimentacaoRepository {
   }
 }
 
+class IdempotenciaPrisma implements IdempotenciaRepository {
+  constructor(private readonly db: Db) {}
+
+  async buscar(
+    usuarioId: string,
+    chave: string,
+    agora: Date,
+  ): Promise<RegistroDeIdempotencia | undefined> {
+    const linha = await this.db.chaveDeIdempotencia.findUnique({
+      where: { usuarioId_chave: { usuarioId, chave } },
+    });
+    if (!linha || linha.expiraEm.getTime() <= agora.getTime()) return undefined;
+    return {
+      usuarioId: linha.usuarioId,
+      chave: linha.chave,
+      pedidoHash: linha.pedidoHash,
+      aula: {
+        id: linha.aulaId,
+        alunoId: linha.alunoId,
+        inicio: linha.aulaInicio,
+        fim: linha.aulaFim,
+        status: 'reservada',
+      },
+      pacote: { alunoId: linha.alunoId, saldo: linha.saldoApos },
+      expiraEm: linha.expiraEm,
+    };
+  }
+
+  async salvar(registro: RegistroDeIdempotencia, agora: Date): Promise<void> {
+    await this.db.chaveDeIdempotencia.deleteMany({
+      where: { usuarioId: registro.usuarioId, chave: registro.chave, expiraEm: { lte: agora } },
+    });
+    try {
+      await this.db.chaveDeIdempotencia.create({
+        data: {
+          usuarioId: registro.usuarioId,
+          chave: registro.chave,
+          pedidoHash: registro.pedidoHash,
+          aulaId: registro.aula.id,
+          alunoId: registro.aula.alunoId,
+          aulaInicio: registro.aula.inicio,
+          aulaFim: registro.aula.fim,
+          saldoApos: registro.pacote.saldo,
+          expiraEm: registro.expiraEm,
+        },
+      });
+    } catch (erro) {
+      if (ehViolacaoDeUnicidade(erro)) throw new ConflitoDeIdempotencia();
+      throw erro;
+    }
+  }
+
+  async removerDoUsuario(usuarioId: string): Promise<void> {
+    await this.db.chaveDeIdempotencia.deleteMany({ where: { usuarioId } });
+  }
+
+  async removerExpiradas(ate: Date): Promise<number> {
+    const { count } = await this.db.chaveDeIdempotencia.deleteMany({
+      where: { expiraEm: { lte: ate } },
+    });
+    return count;
+  }
+}
+
 class DisponibilidadePrisma implements DisponibilidadeRepository {
   constructor(private readonly db: Db) {}
 
@@ -305,6 +376,7 @@ function montar(db: Db): Repositorios {
     codigos: new CodigoPrisma(db),
     pacotes: new PacotePrisma(db),
     movimentacoes: new MovimentacaoPrisma(db),
+    idempotencia: new IdempotenciaPrisma(db),
     disponibilidade: new DisponibilidadePrisma(db),
     aulas: new AulaPrisma(db),
   };

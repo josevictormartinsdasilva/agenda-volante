@@ -377,6 +377,7 @@ export function criarAutenticacao(dep: DependenciasDeAutenticacao): Autenticacao
         await tx.alunos.salvar({ id: alunoId, nome: NOME_DE_ALUNO_REMOVIDO });
         await tx.sessoes.removerDoUsuario(usuario.id);
         await tx.codigos.remover(usuario.id);
+        await tx.idempotencia.removerDoUsuario(usuario.id);
         await tx.usuarios.remover(usuario.id);
       });
     },

@@ -114,11 +114,17 @@ export function agendaRoutes(casos: CasosDeUso, guarda: Guarda) {
       },
     );
 
-    app.post<{ Body: { alunoId?: string; inicio: string } }>(
+    app.post<{ Body: { alunoId?: string; inicio: string }; Headers: { 'idempotency-key'?: string } }>(
       '/aulas',
       {
         ...qualquerLogado,
         schema: {
+          headers: {
+            type: 'object',
+            properties: {
+              'idempotency-key': { type: 'string', minLength: 1, maxLength: 128 },
+            },
+          },
           body: {
             type: 'object',
             required: ['inicio'],
@@ -138,7 +144,13 @@ export function agendaRoutes(casos: CasosDeUso, guarda: Guarda) {
           return res.status(400).send({ erro: 'Informe o alunoId da reserva' });
         }
         if (req.body.alunoId && req.body.alunoId !== alunoId) throw new AcessoNegado();
-        return res.status(201).send(await casos.reservarAula(alunoId, new Date(inicio)));
+        const chave = req.headers['idempotency-key'];
+        return res.status(201).send(
+          await casos.reservarAula(alunoId, new Date(inicio), {
+            idempotencia:
+              chave === undefined ? undefined : { usuarioId: identidade.usuarioId, chave },
+          }),
+        );
       },
     );
 

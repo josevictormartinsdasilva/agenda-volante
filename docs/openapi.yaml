@@ -68,6 +68,12 @@ paths:
 
         O aluno reserva para si: o `alunoId` vem da sessão e não precisa ser enviado
         (enviar o de outro aluno responde `403`). O instrutor informa o `alunoId`.
+
+        Com o cabeçalho opcional `Idempotency-Key`, reenvios do mesmo pedido dentro de
+        `IDEMPOTENCIA_DURACAO_HORAS` (padrão 24 h) devolvem a resposta `201` original sem
+        debitar outro crédito; reutilizar a mesma chave para outro horário ou aluno responde `409`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
@@ -102,13 +108,20 @@ paths:
         '404':
           $ref: '#/components/responses/NaoEncontrado'
         '409':
-          description: O horário já está reservado (R3)
+          description: O horário já está reservado (R3), ou a `Idempotency-Key` foi reutilizada para outro pedido
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Erro'
-              example:
-                erro: Esse horário já está reservado
+              examples:
+                horarioOcupado:
+                  summary: R3
+                  value:
+                    erro: Esse horário já está reservado
+                conflitoDeIdempotencia:
+                  summary: Idempotency-Key reutilizada com pedido diferente
+                  value:
+                    erro: Essa chave de idempotência já foi usada para outro pedido
         '422':
           description: |
             Regra de negócio violada: fora da hora cheia (R1), horário não publicado (R4),
@@ -877,6 +890,15 @@ components:
       schema:
         type: string
         minLength: 1
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: Chave opcional para tornar `POST /aulas` seguro contra reenvios (válida por `IDEMPOTENCIA_DURACAO_HORAS`)
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
     Data:
       name: data
       in: query

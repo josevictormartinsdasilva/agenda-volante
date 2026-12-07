@@ -5,6 +5,7 @@ import type {
   MovimentacaoDeCredito,
   Pacote,
   Papel,
+  RegistroDeIdempotencia,
   Sessao,
   Usuario,
 } from './tipos.js';
@@ -94,6 +95,24 @@ export interface MovimentacaoRepository {
   listarDoAluno(alunoId: string): Promise<MovimentacaoDeCredito[]>;
 }
 
+/**
+ * Chaves de idempotência de `POST /aulas` (ADR 0011). Escopadas por conta (`usuarioId`) e
+ * com prazo de expiração.
+ */
+export interface IdempotenciaRepository {
+  /** Busca o registro ainda válido (`expiraEm > agora`). */
+  buscar(usuarioId: string, chave: string, agora: Date): Promise<RegistroDeIdempotencia | undefined>;
+  /**
+   * Grava o registro (substituindo eventual registro já expirado com a mesma chave).
+   * Lança `ConflitoDeIdempotencia` se já existe registro válido para `(usuarioId, chave)`.
+   */
+  salvar(registro: RegistroDeIdempotencia, agora: Date): Promise<void>;
+  /** Remove todas as chaves da conta (usado na exclusão de conta). */
+  removerDoUsuario(usuarioId: string): Promise<void>;
+  /** Remove registros com `expiraEm <= ate`. Devolve quantos removeu. */
+  removerExpiradas(ate: Date): Promise<number>;
+}
+
 export interface DisponibilidadeRepository {
   /** Idempotente: publicar um horário que já existe não o duplica. */
   publicar(inicios: readonly Date[]): Promise<void>;
@@ -134,6 +153,7 @@ export interface Repositorios {
   codigos: CodigoDeRedefinicaoRepository;
   pacotes: PacoteRepository;
   movimentacoes: MovimentacaoRepository;
+  idempotencia: IdempotenciaRepository;
   disponibilidade: DisponibilidadeRepository;
   aulas: AulaRepository;
 }

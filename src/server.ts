@@ -31,6 +31,7 @@ const casos = criarCasosDeUso({
   repositorios,
   duracaoAulaMinutos: config.duracaoAulaMinutos,
   politica: new CancelamentoComAntecedencia(config.cancelamentoAntecedenciaHoras),
+  idempotenciaDuracaoHoras: config.idempotenciaDuracaoHoras,
   agora: () => new Date(),
   gerarId: randomUUID,
 });
@@ -67,6 +68,10 @@ const pararLimpeza = repetirPeriodicamente(
     const codigosRemovidos = await autenticacao.limparCodigosExpirados();
     if (codigosRemovidos > 0) {
       app.log.info({ removidos: codigosRemovidos }, 'códigos de redefinição expirados removidos');
+    }
+    const chavesRemovidas = await casos.limparChavesDeIdempotenciaExpiradas();
+    if (chavesRemovidas > 0) {
+      app.log.info({ removidas: chavesRemovidas }, 'chaves de idempotência expiradas removidas');
     }
   },
   UMA_HORA_MS,

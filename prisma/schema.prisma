@@ -32,14 +32,15 @@ enum Papel {
 /// Conta de acesso. O e-mail é dado pessoal (ver docs/lgpd.md); a senha nunca é guardada,
 /// só o hash (scrypt).
 model Usuario {
-  id                  String               @id
-  email               String               @unique
+  id                  String                @id
+  email               String                @unique
   senhaHash           String
   papel               Papel
-  alunoId             String?              @unique
-  aluno               Aluno?               @relation(fields: [alunoId], references: [id])
+  alunoId             String?               @unique
+  aluno               Aluno?                @relation(fields: [alunoId], references: [id])
   sessoes             Sessao[]
   codigoDeRedefinicao CodigoDeRedefinicao?
+  chavesDeIdempotencia ChaveDeIdempotencia[]
 }
 
 /// Código de redefinição de senha: um por conta, de uso único e com validade.
@@ -115,4 +116,22 @@ model MovimentacaoDeCredito {
   aula       Aula?            @relation(fields: [aulaId], references: [id])
 
   @@index([alunoId, ocorridaEm(sort: Desc), sequencia(sort: Desc)])
+}
+
+/// Chave de idempotência para `POST /aulas` (ADR 0011). Escopada por conta (`usuarioId`),
+/// expira após `IDEMPOTENCIA_DURACAO_HORAS` e sai junto da conta (`onDelete: Cascade`).
+model ChaveDeIdempotencia {
+  usuarioId  String
+  chave      String
+  pedidoHash String
+  aulaId     String
+  alunoId    String
+  aulaInicio DateTime @db.Timestamptz(3)
+  aulaFim    DateTime @db.Timestamptz(3)
+  saldoApos  Int
+  expiraEm   DateTime @db.Timestamptz(3)
+  usuario    Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@id([usuarioId, chave])
+  @@index([expiraEm])
 }

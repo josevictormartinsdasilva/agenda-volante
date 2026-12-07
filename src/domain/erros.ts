@@ -87,6 +87,20 @@ export class NomeInvalido extends ErroDeDominio {
   }
 }
 
+/** Cabeçalho Idempotency-Key vazio ou composto apenas por espaços. */
+export class ChaveDeIdempotenciaInvalida extends ErroDeDominio {
+  constructor() {
+    super('Chave de idempotência inválida');
+  }
+}
+
+/** A mesma Idempotency-Key foi reutilizada para um pedido diferente (outro horário ou aluno). */
+export class ConflitoDeIdempotencia extends ErroDeDominio {
+  constructor() {
+    super('Essa chave de idempotência já foi usada para outro pedido');
+  }
+}
+
 /** A data pedida não é um dia válido no formato AAAA-MM-DD. */
 export class DataInvalida extends ErroDeDominio {
   constructor(data: string) {

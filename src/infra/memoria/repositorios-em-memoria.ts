@@ -1,10 +1,16 @@
-import { EmailJaCadastrado, HorarioOcupado, SaldoInsuficiente } from '../../domain/erros.js';
+import {
+  ConflitoDeIdempotencia,
+  EmailJaCadastrado,
+  HorarioOcupado,
+  SaldoInsuficiente,
+} from '../../domain/erros.js';
 import type {
   AlunoRepository,
   Armazenamento,
   AulaRepository,
   CodigoDeRedefinicaoRepository,
   DisponibilidadeRepository,
+  IdempotenciaRepository,
   MovimentacaoRepository,
   PacoteRepository,
   Repositorios,
@@ -18,6 +24,7 @@ import type {
   MovimentacaoDeCredito,
   Pacote,
   Papel,
+  RegistroDeIdempotencia,
   Sessao,
   Usuario,
 } from '../../domain/tipos.js';
@@ -221,6 +228,51 @@ class MovimentacaoEmMemoria implements MovimentacaoRepository {
   }
 }
 
+class IdempotenciaEmMemoria implements IdempotenciaRepository {
+  /** Chave composta `usuarioId\0chave`: cada conta tem o próprio espaço de chaves. */
+  readonly tabela = new Tabela<RegistroDeIdempotencia>();
+
+  private chaveDe(usuarioId: string, chave: string) {
+    return `${usuarioId}\0${chave}`;
+  }
+
+  async buscar(
+    usuarioId: string,
+    chave: string,
+    agora: Date,
+  ): Promise<RegistroDeIdempotencia | undefined> {
+    const registro = this.tabela.linhas.get(this.chaveDe(usuarioId, chave));
+    if (!registro || registro.expiraEm.getTime() <= agora.getTime()) return undefined;
+    return registro;
+  }
+
+  async salvar(registro: RegistroDeIdempotencia, agora: Date): Promise<void> {
+    const chaveComposta = this.chaveDe(registro.usuarioId, registro.chave);
+    const existente = this.tabela.linhas.get(chaveComposta);
+    if (existente && existente.expiraEm.getTime() > agora.getTime()) {
+      throw new ConflitoDeIdempotencia();
+    }
+    this.tabela.linhas.set(chaveComposta, registro);
+  }
+
+  async removerDoUsuario(usuarioId: string): Promise<void> {
+    for (const [k, registro] of this.tabela.linhas) {
+      if (registro.usuarioId === usuarioId) this.tabela.linhas.delete(k);
+    }
+  }
+
+  async removerExpiradas(ate: Date): Promise<number> {
+    let removidas = 0;
+    for (const [k, registro] of this.tabela.linhas) {
+      if (registro.expiraEm.getTime() <= ate.getTime()) {
+        this.tabela.linhas.delete(k);
+        removidas++;
+      }
+    }
+    return removidas;
+  }
+}
+
 class DisponibilidadeEmMemoria implements DisponibilidadeRepository {
   /** Chave: o instante em ms (o Map descarta duplicados). */
   readonly tabela = new Tabela<Date>();
@@ -292,6 +344,7 @@ export function criarRepositoriosEmMemoria(): Armazenamento {
   const codigos = new CodigoEmMemoria();
   const pacotes = new PacoteEmMemoria();
   const movimentacoes = new MovimentacaoEmMemoria();
+  const idempotencia = new IdempotenciaEmMemoria();
   const disponibilidade = new DisponibilidadeEmMemoria();
   const aulas = new AulaEmMemoria();
   const repos: Repositorios = {
@@ -301,6 +354,7 @@ export function criarRepositoriosEmMemoria(): Armazenamento {
     codigos,
     pacotes,
     movimentacoes,
+    idempotencia,
     disponibilidade,
     aulas,
   };
@@ -312,6 +366,7 @@ export function criarRepositoriosEmMemoria(): Armazenamento {
     codigos,
     pacotes,
     movimentacoes,
+    idempotencia,
     disponibilidade,
     aulas,
   ].map((r) => r.tabela);

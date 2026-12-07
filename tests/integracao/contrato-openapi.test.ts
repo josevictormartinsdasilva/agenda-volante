@@ -17,7 +17,7 @@ interface Midia {
 }
 interface Parametro {
   name: string;
-  in: 'path' | 'query';
+  in: 'path' | 'query' | 'header';
   required?: boolean;
   schema: Json;
 }

@@ -4,10 +4,14 @@ import {
   AlunoNaoEncontrado,
   AulaJaCancelada,
   AulaNaoEncontrada,
+  ChaveDeIdempotenciaInvalida,
+  ConflitoDeIdempotencia,
   HorarioComAulaReservada,
   HorarioForaDaGrade,
   HorarioIndisponivel,
+  HorarioOcupado,
   RetiradaNoPassado,
+  SaldoInsuficiente,
 } from '../domain/erros.js';
 import { ehHoraCheia, intervaloDoDia } from '../domain/horario.js';
 import { horariosLivres } from '../domain/horarios-livres.js';
@@ -21,6 +25,8 @@ export interface Dependencias {
   repositorios: Armazenamento;
   duracaoAulaMinutos: number;
   politica: PoliticaDeCancelamento;
+  /** Por quantas horas uma `Idempotency-Key` de reserva fica salva (padrão: 24 h). */
+  idempotenciaDuracaoHoras?: number;
   /** Relógio e gerador de id injetados: os testes controlam o tempo e os ids. */
   agora: () => Date;
   gerarId: () => string;
@@ -44,7 +50,13 @@ export interface CasosDeUso {
     opcoes?: { cancelarAula?: boolean },
   ): Promise<{ aulaCancelada: Aula | null }>;
   consultarHorariosLivres(data: string): Promise<Date[]>;
-  reservarAula(alunoId: string, inicio: Date): Promise<{ aula: Aula; pacote: Pacote }>;
+  reservarAula(
+    alunoId: string,
+    inicio: Date,
+    opcoes?: { idempotencia?: { usuarioId: string; chave: string } },
+  ): Promise<{ aula: Aula; pacote: Pacote }>;
+  /** Remove chaves de idempotência vencidas. Devolve quantas removeu. */
+  limparChavesDeIdempotenciaExpiradas(): Promise<number>;
   consultarAgenda(data: string): Promise<Aula[]>;
   /** As aulas do aluno (qualquer status, em ordem de início) e o saldo do pacote. */
   aulasDoAluno(alunoId: string): Promise<{ saldo: number; aulas: Aula[] }>;
@@ -75,6 +87,7 @@ export interface CasosDeUso {
  */
 export function criarCasosDeUso(dep: Dependencias): CasosDeUso {
   const { repositorios: repos } = dep;
+  const idempotenciaDuracaoHoras = dep.idempotenciaDuracaoHoras ?? 24;
 
   const ehRemovido = (aluno: Aluno, temConta: boolean) =>
     aluno.nome === NOME_DE_ALUNO_REMOVIDO && !temConta;
@@ -175,7 +188,23 @@ export function criarCasosDeUso(dep: Dependencias): CasosDeUso {
       return horariosLivres(publicados, aulas, dep.agora());
     },
 
-    async reservarAula(alunoId, inicio) {
+    async reservarAula(alunoId, inicio, opcoes) {
+      let idem: { usuarioId: string; chave: string; pedidoHash: string } | undefined;
+      if (opcoes?.idempotencia) {
+        const chave = opcoes.idempotencia.chave.trim();
+        if (chave.length === 0) throw new ChaveDeIdempotenciaInvalida();
+        idem = {
+          usuarioId: opcoes.idempotencia.usuarioId,
+          chave,
+          pedidoHash: `${alunoId}:${inicio.toISOString()}`,
+        };
+        const existente = await repos.idempotencia.buscar(idem.usuarioId, idem.chave, dep.agora());
+        if (existente) {
+          if (existente.pedidoHash !== idem.pedidoHash) throw new ConflitoDeIdempotencia();
+          return { aula: existente.aula, pacote: existente.pacote };
+        }
+      }
+
       await exigirAluno(alunoId);
       const [disponibilidade, aulasReservadas, pacote] = await Promise.all([
         repos.disponibilidade.listarEntre(inicio, new Date(inicio.getTime() + MS_POR_HORA)),
@@ -198,24 +227,59 @@ export function criarCasosDeUso(dep: Dependencias): CasosDeUso {
       );
 
       // O saldo devolvido é o que o armazenamento debitou, não o calculado sobre o retrato.
-      return repos.emTransacao(async (tx) => {
-        // R4 de novo, agora travando o horário: o instrutor pode tê-lo retirado depois da
-        // leitura acima, e não pode retirá-lo enquanto esta reserva não termina.
-        if (!(await tx.disponibilidade.travar(inicio))) throw new HorarioIndisponivel();
-        await tx.aulas.salvar(aula);
-        const pacote = await tx.pacotes.debitar(alunoId);
-        await tx.movimentacoes.registrar({
-          id: dep.gerarId(),
-          alunoId,
-          tipo: 'reserva',
-          delta: -1,
-          saldoApos: pacote.saldo,
-          aulaId: aula.id,
-          ocorridaEm: dep.agora(),
+      try {
+        return await repos.emTransacao(async (tx) => {
+          // R4 de novo, agora travando o horário: o instrutor pode tê-lo retirado depois da
+          // leitura acima, e não pode retirá-lo enquanto esta reserva não termina.
+          if (!(await tx.disponibilidade.travar(inicio))) throw new HorarioIndisponivel();
+          await tx.aulas.salvar(aula);
+          const pacoteAtualizado = await tx.pacotes.debitar(alunoId);
+          const agora = dep.agora();
+          await tx.movimentacoes.registrar({
+            id: dep.gerarId(),
+            alunoId,
+            tipo: 'reserva',
+            delta: -1,
+            saldoApos: pacoteAtualizado.saldo,
+            aulaId: aula.id,
+            ocorridaEm: agora,
+          });
+          if (idem) {
+            await tx.idempotencia.salvar(
+              {
+                usuarioId: idem.usuarioId,
+                chave: idem.chave,
+                pedidoHash: idem.pedidoHash,
+                aula,
+                pacote: pacoteAtualizado,
+                expiraEm: new Date(agora.getTime() + idempotenciaDuracaoHoras * MS_POR_HORA),
+              },
+              agora,
+            );
+          }
+          return { aula, pacote: pacoteAtualizado };
         });
-        return { aula, pacote };
-      });
+      } catch (erro) {
+        // Duas requisições simultâneas com a mesma Idempotency-Key: a primeira venceu e
+        // gravou o registro; a segunda (que falhou por unicidade ou saldo) devolve o mesmo
+        // resultado se o pedido for idêntico, ou 409 se o pedido for diferente (ADR 0011).
+        if (
+          idem &&
+          (erro instanceof ConflitoDeIdempotencia ||
+            erro instanceof HorarioOcupado ||
+            erro instanceof SaldoInsuficiente)
+        ) {
+          const existente = await repos.idempotencia.buscar(idem.usuarioId, idem.chave, dep.agora());
+          if (existente) {
+            if (existente.pedidoHash !== idem.pedidoHash) throw new ConflitoDeIdempotencia();
+            return { aula: existente.aula, pacote: existente.pacote };
+          }
+        }
+        throw erro;
+      }
     },
+
+    limparChavesDeIdempotenciaExpiradas: () => repos.idempotencia.removerExpiradas(dep.agora()),
 
     async aulasDoAluno(alunoId) {
       const [pacote, aulas] = await Promise.all([
