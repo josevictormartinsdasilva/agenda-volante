@@ -3,8 +3,9 @@
 // Regra para não abrir brecha de XSS: texto que vem da API ou do usuário entra sempre como
 // texto (`append`, `textContent`), nunca como HTML.
 
-import { criarApi } from './api.js';
-import { rotuloDoDia } from './datas.js';
+import { criarApi, ErroDaApi } from './api.js';
+import { dataHoraEmFortaleza, rotuloDoDia } from './datas.js';
+import { formatarDelta, rotuloDaMovimentacao } from './extrato.js';
 
 export const api = criarApi(window.fetch.bind(window));
 
@@ -157,4 +158,70 @@ export function recarregar() {
 export function irPara(hash) {
   if (location.hash === hash) recarregar();
   else location.hash = hash;
+}
+
+/**
+ * Bloco expansível com o extrato de créditos, carregado sob demanda ao abrir.
+ * @param {string} caminho rota da API (`/meu-extrato` ou `/alunos/:id/extrato`)
+ */
+export function secaoDeExtrato(caminho) {
+  const corpo = el('div', { class: 'extrato-corpo' });
+  const detalhe = /** @type {HTMLDetailsElement} */ (
+    el('details', { class: 'extrato' }, el('summary', {}, 'Extrato de créditos'), corpo)
+  );
+  let cargaAtual = 0;
+
+  detalhe.addEventListener('toggle', () => {
+    if (!detalhe.open) return;
+    const id = ++cargaAtual;
+    corpo.replaceChildren(el('p', { class: 'suave' }, 'Carregando extrato…'));
+    void api
+      .chamar('GET', caminho)
+      .then((/** @type {{ movimentacoes: import('./extrato.js').MovimentacaoDeCredito[] }} */ dados) => {
+        if (id !== cargaAtual) return;
+        const { movimentacoes } = dados;
+        if (movimentacoes.length === 0) {
+          corpo.replaceChildren(el('p', { class: 'suave' }, 'Nenhuma movimentação registrada.'));
+          return;
+        }
+        corpo.replaceChildren(
+          el(
+            'ul',
+            { class: 'lista' },
+            movimentacoes.map((m) =>
+              el(
+                'li',
+                { class: 'extrato-item' },
+                el(
+                  'div',
+                  {},
+                  el('div', {}, rotuloDaMovimentacao(m.tipo)),
+                  el('small', { class: 'suave' }, dataHoraEmFortaleza(m.ocorridaEm)),
+                ),
+                el(
+                  'div',
+                  { class: 'extrato-valores' },
+                  el(
+                    'strong',
+                    { class: m.delta > 0 ? 'delta-positivo' : m.delta < 0 ? 'delta-negativo' : 'suave' },
+                    formatarDelta(m.delta),
+                  ),
+                  el('small', { class: 'suave' }, `saldo: ${m.saldoApos}`),
+                ),
+              ),
+            ),
+          ),
+        );
+      })
+      .catch((falha) => {
+        if (id !== cargaAtual) return;
+        if (falha instanceof ErroDaApi && falha.status === 401) {
+          irPara('#/entrar');
+          return;
+        }
+        corpo.replaceChildren(el('p', { class: 'erro' }, mensagemDe(falha)));
+      });
+  });
+
+  return detalhe;
 }

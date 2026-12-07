@@ -4,7 +4,7 @@ import { HORAS_DA_GRADE, inicioNoDia, montarDia, repetirNasSemanas } from './age
 import { ErroDaApi } from './api.js';
 import { telaConta } from './conta.js';
 import { dataHoraEmFortaleza, diaEmFortaleza, horaEmFortaleza, proximosDias } from './datas.js';
-import { api, el, estado, formulario, irPara, mensagemDe, navegacao, recarregar, seletorDeDias } from './ui.js';
+import { api, el, estado, formulario, irPara, mensagemDe, navegacao, recarregar, secaoDeExtrato, seletorDeDias } from './ui.js';
 
 /** @typedef {import('./agenda.js').Aula} Aula */
 /** @typedef {import('./ui.js').Filho} Filho */
@@ -408,6 +408,7 @@ async function telaAlunos() {
           },
         ),
       ),
+      secaoDeExtrato(`/alunos/${encodeURIComponent(aluno.id)}/extrato`),
       aluno.email !== null &&
         el(
           'details',
