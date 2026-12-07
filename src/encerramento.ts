@@ -16,12 +16,17 @@ const SINAIS = ['SIGTERM', 'SIGINT'] as const;
  * aceitar conexões, termina as requisições em andamento e dispara os ganchos `onClose`
  * (é onde o Prisma desconecta). Só então o processo sai.
  */
-export function encerrarAoReceberSinal(app: Aplicacao, processo: Processo = process): void {
+export function encerrarAoReceberSinal(
+  app: Aplicacao,
+  processo: Processo = process,
+  aoIniciarEncerramento?: () => void,
+): void {
   let encerrando = false;
   for (const sinal of SINAIS) {
     processo.once(sinal, () => {
       if (encerrando) return;
       encerrando = true;
+      aoIniciarEncerramento?.();
       app.log.info({ sinal }, 'encerrando a aplicação');
       app.close().then(
         () => processo.exit(0),
