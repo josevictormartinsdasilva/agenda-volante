@@ -1,6 +1,6 @@
 // Telas do aluno: saldo e próximas aulas, marcar aula e conta.
 
-import { ErroDaApi } from './api.js';
+import { ErroDaApi, gerarChaveDeIdempotencia } from './api.js';
 import { telaConta } from './conta.js';
 import { dataHoraEmFortaleza, diaEmFortaleza, horaEmFortaleza, proximosDias } from './datas.js';
 import { api, el, estado, irPara, mensagemDe, navegacao, recarregar, secaoDeExtrato, seletorDeDias } from './ui.js';
@@ -89,6 +89,8 @@ async function telaMarcar() {
 
   const erro = el('p', { class: 'erro', role: 'alert' });
   const horarios = el('div', { class: 'horarios' });
+  /** @type {Map<string, string>} */
+  const chaves = new Map();
   let cargaAtual = 0;
 
   async function carregarHorarios() {
@@ -125,11 +127,16 @@ async function telaMarcar() {
   async function marcar(inicio) {
     const quando = dataHoraEmFortaleza(inicio);
     if (!window.confirm(`Marcar aula ${quando}?\nUsa 1 crédito do seu pacote.`)) return;
+    const chave = chaves.get(inicio) ?? gerarChaveDeIdempotencia();
+    chaves.set(inicio, chave);
     try {
-      await api.chamar('POST', '/aulas', { inicio });
+      await api.chamar('POST', '/aulas', { inicio }, { 'Idempotency-Key': chave });
+      chaves.delete(inicio);
       estado.aviso = `Aula marcada: ${quando}.`;
       irPara('#/inicio');
     } catch (falha) {
+      // Em falha de rede (status 0) mantém a mesma chave para o reenvio não gerar 409.
+      if (!(falha instanceof ErroDaApi && falha.status === 0)) chaves.delete(inicio);
       if (falha instanceof ErroDaApi && falha.status === 401) {
         irPara('#/entrar');
         return;

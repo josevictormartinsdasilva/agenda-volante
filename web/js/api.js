@@ -15,6 +15,20 @@ export class ErroDaApi extends Error {
 }
 
 /**
+ * Gera uma Idempotency-Key única. Usa `crypto.randomUUID` em contextos seguros (HTTPS/localhost)
+ * e `crypto.getRandomValues` como alternativa em HTTP na rede local.
+ * @returns {string}
+ */
+export function gerarChaveDeIdempotencia() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/**
  * @param {typeof fetch} buscar o `fetch` do navegador; nos testes, um falso
  */
 export function criarApi(buscar) {
@@ -23,16 +37,20 @@ export function criarApi(buscar) {
      * @param {'GET' | 'POST' | 'DELETE'} metodo
      * @param {string} caminho
      * @param {object} [corpo]
+     * @param {Record<string, string>} [cabecalhos]
      * @returns {Promise<any>} o JSON da resposta, ou undefined no 204
      */
-    async chamar(metodo, caminho, corpo) {
+    async chamar(metodo, caminho, corpo, cabecalhos) {
       let resposta;
       try {
+        /** @type {Record<string, string>} */
+        // Sem corpo, sem content-type: o Fastify recusa "application/json" vazio.
+        const headers = corpo === undefined ? {} : { 'content-type': 'application/json' };
+        if (cabecalhos) Object.assign(headers, cabecalhos);
         resposta = await buscar(caminho, {
           method: metodo,
           credentials: 'same-origin',
-          // Sem corpo, sem content-type: o Fastify recusa "application/json" vazio.
-          headers: corpo === undefined ? {} : { 'content-type': 'application/json' },
+          headers,
           body: corpo === undefined ? undefined : JSON.stringify(corpo),
         });
       } catch {
