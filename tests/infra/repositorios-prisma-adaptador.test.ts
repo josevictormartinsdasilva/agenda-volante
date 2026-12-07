@@ -1,6 +1,11 @@
 import { Prisma, type PrismaClient } from '../../src/infra/prisma/generated/client.js';
 import { describe, expect, it, vi } from 'vitest';
-import { EmailJaCadastrado, HorarioOcupado, SaldoInsuficiente } from '../../src/domain/erros.js';
+import {
+  ConflitoDeIdempotencia,
+  EmailJaCadastrado,
+  HorarioOcupado,
+  SaldoInsuficiente,
+} from '../../src/domain/erros.js';
 import { criarRepositoriosPrisma } from '../../src/infra/prisma/repositorios-prisma.js';
 
 /**
@@ -26,6 +31,7 @@ function criarDbFalso() {
       deleteMany: vi.fn(),
     },
     movimentacaoDeCredito: { create: vi.fn(), findMany: vi.fn() },
+    chaveDeIdempotencia: { findUnique: vi.fn(), create: vi.fn(), deleteMany: vi.fn() },
     disponibilidade: { createMany: vi.fn(), findMany: vi.fn(), deleteMany: vi.fn() },
     aula: { upsert: vi.fn(), updateMany: vi.fn(), findUnique: vi.fn(), findMany: vi.fn() },
     $queryRaw: vi.fn(),
@@ -194,6 +200,56 @@ describe('adaptador Prisma', () => {
     expect(db.movimentacaoDeCredito.findMany).toHaveBeenCalledWith({
       where: { alunoId: 'ana' },
       orderBy: [{ ocorridaEm: 'desc' }, { sequencia: 'desc' }],
+    });
+  });
+
+  it('idempotência: busca válida (ignora expirada/ausente), traduz P2002, remove por usuário e expiradas', async () => {
+    const { db, repos } = criarDbFalso();
+    const registro = {
+      usuarioId: 'u1',
+      chave: 'k1',
+      pedidoHash: 'ana:h10',
+      aula: AULA,
+      pacote: { alunoId: 'ana', saldo: 2 },
+      expiraEm: H11,
+    };
+    const linha = {
+      usuarioId: 'u1',
+      chave: 'k1',
+      pedidoHash: 'ana:h10',
+      aulaId: AULA.id,
+      alunoId: AULA.alunoId,
+      aulaInicio: AULA.inicio,
+      aulaFim: AULA.fim,
+      saldoApos: 2,
+      expiraEm: H11,
+    };
+    db.chaveDeIdempotencia.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(linha)
+      .mockResolvedValueOnce(linha);
+
+    expect(await repos.idempotencia.buscar('u1', 'k1', H10)).toBeUndefined();
+    expect(await repos.idempotencia.buscar('u1', 'k1', H11)).toBeUndefined(); // vencida
+    expect(await repos.idempotencia.buscar('u1', 'k1', H10)).toEqual(registro);
+
+    const falha = erroPrisma('P2003');
+    db.chaveDeIdempotencia.create
+      .mockResolvedValueOnce(linha)
+      .mockRejectedValueOnce(erroPrisma('P2002'))
+      .mockRejectedValueOnce(falha);
+
+    await repos.idempotencia.salvar(registro, H10);
+    await expect(repos.idempotencia.salvar(registro, H10)).rejects.toBeInstanceOf(
+      ConflitoDeIdempotencia,
+    );
+    await expect(repos.idempotencia.salvar(registro, H10)).rejects.toBe(falha);
+
+    db.chaveDeIdempotencia.deleteMany.mockResolvedValueOnce({ count: 1 }).mockResolvedValueOnce({ count: 4 });
+    await repos.idempotencia.removerDoUsuario('u1');
+    expect(await repos.idempotencia.removerExpiradas(H11)).toBe(4);
+    expect(db.chaveDeIdempotencia.deleteMany).toHaveBeenLastCalledWith({
+      where: { expiraEm: { lte: H11 } },
     });
   });
 

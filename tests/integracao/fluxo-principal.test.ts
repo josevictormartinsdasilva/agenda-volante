@@ -252,4 +252,46 @@ describe('fluxo principal pela API', () => {
       ).toBe(404);
     });
   });
+
+  describe('idempotência em POST /aulas', () => {
+    it('reenvio com a mesma Idempotency-Key devolve 201 com a reserva original sem debitar duas vezes', async () => {
+      const aluno = await alunoComPacote(2);
+      await publicar([H10, H11]);
+
+      const primeira = await app.inject({
+        method: 'POST',
+        url: '/aulas',
+        headers: { ...aluno.headers, 'idempotency-key': 'req-123' },
+        payload: { inicio: H10 },
+      });
+      const reenvio = await app.inject({
+        method: 'POST',
+        url: '/aulas',
+        headers: { ...aluno.headers, 'idempotency-key': 'req-123' },
+        payload: { inicio: H10 },
+      });
+      const conflito = await app.inject({
+        method: 'POST',
+        url: '/aulas',
+        headers: { ...aluno.headers, 'idempotency-key': 'req-123' },
+        payload: { inicio: H11 },
+      });
+      const emBranco = await app.inject({
+        method: 'POST',
+        url: '/aulas',
+        headers: { ...aluno.headers, 'idempotency-key': '   ' },
+        payload: { inicio: H11 },
+      });
+
+      expect(primeira.statusCode).toBe(201);
+      expect(reenvio.statusCode).toBe(201);
+      expect(reenvio.json()).toEqual(primeira.json());
+      expect(conflito.statusCode).toBe(409);
+      expect(conflito.json()).toEqual({
+        erro: 'Essa chave de idempotência já foi usada para outro pedido',
+      });
+      expect(emBranco.statusCode).toBe(400);
+      expect(emBranco.json()).toEqual({ erro: 'Chave de idempotência inválida' });
+    });
+  });
 });

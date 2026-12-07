@@ -80,6 +80,14 @@ describe('carregarConfig', () => {
     expect(() => carregarConfig({ CODIGO_REDEFINICAO_MINUTOS: '0' })).toThrow(/inválida/);
   });
 
+  it('a chave de idempotência vale 24 horas por padrão e não pode ser zero', () => {
+    expect(carregarConfig({}).idempotenciaDuracaoHoras).toBe(24);
+    expect(carregarConfig({ IDEMPOTENCIA_DURACAO_HORAS: '48' }).idempotenciaDuracaoHoras).toBe(48);
+    expect(() => carregarConfig({ IDEMPOTENCIA_DURACAO_HORAS: '0' })).toThrow(
+      /IDEMPOTENCIA_DURACAO_HORAS inválida/,
+    );
+  });
+
   it('o cookie da sessão é Secure por padrão; COOKIE_SEGURO=false desliga', () => {
     expect(carregarConfig({}).cookieSeguro).toBe(true);
     expect(carregarConfig({ COOKIE_SEGURO: 'false' }).cookieSeguro).toBe(false);

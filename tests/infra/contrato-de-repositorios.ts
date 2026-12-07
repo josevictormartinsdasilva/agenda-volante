@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  ConflitoDeIdempotencia,
   EmailJaCadastrado,
   HorarioOcupado,
   SaldoInsuficiente,
@@ -342,6 +343,72 @@ export function contratoDeRepositorios(
       ).rejects.toBe(falha);
 
       expect(await repos.movimentacoes.listarDoAluno('ana')).toEqual([]);
+    });
+
+    it('idempotência: salva, busca enquanto válida, recusa duplicada, escopa por usuário e aceita reuso após expirar', async () => {
+      await repos.usuarios.criar(CONTA_DA_ANA);
+      await repos.usuarios.criar(CONTA_DO_INSTRUTOR);
+      const agora = new Date('2026-11-16T12:00:00.000Z');
+      const expiraEm = new Date('2026-11-17T12:00:00.000Z');
+      const registro = {
+        usuarioId: 'u-ana',
+        chave: 'chave-1',
+        pedidoHash: 'ana:2026-11-20T13:00:00.000Z',
+        aula: aula('a1', H10),
+        pacote: { alunoId: 'ana', saldo: 4 },
+        expiraEm,
+      };
+
+      expect(await repos.idempotencia.buscar('u-ana', 'chave-1', agora)).toBeUndefined();
+      await repos.idempotencia.salvar(registro, agora);
+      expect(await repos.idempotencia.buscar('u-ana', 'chave-1', agora)).toEqual(registro);
+      expect(await repos.idempotencia.buscar('u-instrutor', 'chave-1', agora)).toBeUndefined();
+
+      await expect(repos.idempotencia.salvar(registro, agora)).rejects.toBeInstanceOf(
+        ConflitoDeIdempotencia,
+      );
+      // Outro usuário pode usar o mesmo valor de chave sem conflito.
+      await expect(
+        repos.idempotencia.salvar({ ...registro, usuarioId: 'u-instrutor' }, agora),
+      ).resolves.toBeUndefined();
+
+      // Expirada: deixa de aparecer na busca e pode ser substituída por uma nova.
+      expect(await repos.idempotencia.buscar('u-ana', 'chave-1', expiraEm)).toBeUndefined();
+      const renovada = { ...registro, expiraEm: new Date('2026-11-18T12:00:00.000Z') };
+      await repos.idempotencia.salvar(renovada, expiraEm);
+      expect(await repos.idempotencia.buscar('u-ana', 'chave-1', expiraEm)).toEqual(renovada);
+    });
+
+    it('idempotência: remove expiradas, remove por usuário e desfaz em rollback', async () => {
+      await repos.usuarios.criar(CONTA_DA_ANA);
+      await repos.usuarios.criar(CONTA_DO_INSTRUTOR);
+      const t0 = new Date('2026-11-16T12:00:00.000Z');
+      const t1 = new Date('2026-11-17T12:00:00.000Z');
+      const t2 = new Date('2026-11-18T12:00:00.000Z');
+      const base = {
+        pedidoHash: 'h',
+        aula: aula('a1', H10),
+        pacote: { alunoId: 'ana', saldo: 1 },
+      };
+      await repos.idempotencia.salvar({ ...base, usuarioId: 'u-ana', chave: 'exp', expiraEm: t1 }, t0);
+      await repos.idempotencia.salvar({ ...base, usuarioId: 'u-ana', chave: 'viva', expiraEm: t2 }, t0);
+      await repos.idempotencia.salvar({ ...base, usuarioId: 'u-instrutor', chave: 'inst', expiraEm: t2 }, t0);
+
+      expect(await repos.idempotencia.removerExpiradas(t1)).toBe(1);
+      expect(await repos.idempotencia.buscar('u-ana', 'viva', t1)).toBeDefined();
+
+      await repos.idempotencia.removerDoUsuario('u-ana');
+      expect(await repos.idempotencia.buscar('u-ana', 'viva', t1)).toBeUndefined();
+      expect(await repos.idempotencia.buscar('u-instrutor', 'inst', t1)).toBeDefined();
+
+      const falha = new Error('falha');
+      await expect(
+        repos.emTransacao(async (tx) => {
+          await tx.idempotencia.salvar({ ...base, usuarioId: 'u-ana', chave: 'rb', expiraEm: t2 }, t0);
+          throw falha;
+        }),
+      ).rejects.toBe(falha);
+      expect(await repos.idempotencia.buscar('u-ana', 'rb', t0)).toBeUndefined();
     });
 
     it('pacote: debitar consome 1 crédito e devolve o saldo novo', async () => {

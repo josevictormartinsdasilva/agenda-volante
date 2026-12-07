@@ -40,6 +40,19 @@ export interface MovimentacaoDeCredito {
 }
 
 /**
+ * Retrato da reserva gravada sob uma `Idempotency-Key` (ADR 0011).
+ * Escopado por `usuarioId`, garante resposta idêntica em reenvios sem debitar duas vezes.
+ */
+export interface RegistroDeIdempotencia {
+  readonly usuarioId: string;
+  readonly chave: string;
+  readonly pedidoHash: string;
+  readonly aula: Aula;
+  readonly pacote: Pacote;
+  readonly expiraEm: Date;
+}
+
+/**
  * - `admin`: administra contas (cadastra instrutores). Não opera a agenda.
  * - `instrutor`: administra a agenda (alunos, pacotes, disponibilidade).
  * - `aluno`: consulta horários e reserva e cancela as próprias aulas.

@@ -20,7 +20,7 @@ contratoDeRepositorios(
   async () => {
     if (!db) throw new Error('TEST_DATABASE_URL não definida');
     await db.$executeRawUnsafe(
-      'TRUNCATE "MovimentacaoDeCredito", "CodigoDeRedefinicao", "Sessao", "Usuario", "Aula", "Pacote", "Aluno", "Disponibilidade" CASCADE',
+      'TRUNCATE "ChaveDeIdempotencia", "MovimentacaoDeCredito", "CodigoDeRedefinicao", "Sessao", "Usuario", "Aula", "Pacote", "Aluno", "Disponibilidade" CASCADE',
     );
     return criarRepositoriosPrisma(db);
   },

@@ -1,7 +1,7 @@
 // Telas do instrutor: agenda do dia, publicar horários, alunos (pacote e código) e conta.
 
 import { HORAS_DA_GRADE, inicioNoDia, montarDia, repetirNasSemanas } from './agenda.js';
-import { ErroDaApi } from './api.js';
+import { ErroDaApi, gerarChaveDeIdempotencia } from './api.js';
 import { telaConta } from './conta.js';
 import { dataHoraEmFortaleza, diaEmFortaleza, horaEmFortaleza, proximosDias } from './datas.js';
 import { api, el, estado, formulario, irPara, mensagemDe, navegacao, recarregar, secaoDeExtrato, seletorDeDias } from './ui.js';
@@ -56,6 +56,8 @@ async function telaAgenda() {
   const lista = el('ul', { class: 'lista' });
   const alunos = await listarAlunos();
   const nomes = new Map(alunos.map((aluno) => [aluno.id, aluno.nome]));
+  /** @type {Map<string, string>} */
+  const chavesDeReserva = new Map();
   let cargaAtual = 0;
 
   async function carregar() {
@@ -133,10 +135,15 @@ async function telaAgenda() {
         escolha.value = '';
         return;
       }
+      const chaveId = `${aluno.id}:${inicio}`;
+      const chave = chavesDeReserva.get(chaveId) ?? gerarChaveDeIdempotencia();
+      chavesDeReserva.set(chaveId, chave);
       try {
-        await api.chamar('POST', '/aulas', { alunoId: aluno.id, inicio });
+        await api.chamar('POST', '/aulas', { alunoId: aluno.id, inicio }, { 'Idempotency-Key': chave });
+        chavesDeReserva.delete(chaveId);
         estado.aviso = `Aula marcada para ${aluno.nome}: ${quando}.`;
       } catch (falha) {
+        if (!(falha instanceof ErroDaApi && falha.status === 0)) chavesDeReserva.delete(chaveId);
         estado.aviso = mensagemDe(falha);
       }
       recarregar();

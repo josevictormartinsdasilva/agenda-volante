@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { criarApi, ErroDaApi } from '../../web/js/api.js';
+import { criarApi, ErroDaApi, gerarChaveDeIdempotencia } from '../../web/js/api.js';
 
 function respostaFalsa(status: number, corpo?: unknown) {
   return {
@@ -70,6 +70,27 @@ describe('cliente da API (interface)', () => {
     await expect(api.chamar('GET', '/minhas-aulas')).rejects.toMatchObject({
       status: 0,
       message: 'Sem conexão com o servidor. Confira a internet e tente de novo.',
+    });
+  });
+
+  it('envia cabeçalhos extras (como Idempotency-Key) e gera chaves únicas', async () => {
+    const buscar = vi.fn(async () => respostaFalsa(201, { aula: { id: 'a1' } }));
+    const chave = gerarChaveDeIdempotencia();
+
+    await criarApi(buscar).chamar(
+      'POST',
+      '/aulas',
+      { inicio: '2026-11-20T13:00:00.000Z' },
+      { 'Idempotency-Key': chave },
+    );
+
+    expect(chave.length).toBeGreaterThanOrEqual(32);
+    expect(gerarChaveDeIdempotencia()).not.toBe(chave);
+    expect(buscar).toHaveBeenCalledWith('/aulas', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json', 'Idempotency-Key': chave },
+      body: JSON.stringify({ inicio: '2026-11-20T13:00:00.000Z' }),
     });
   });
 });

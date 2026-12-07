@@ -268,6 +268,10 @@ Fluxo principal (contrato completo em [`docs/openapi.yaml`](docs/openapi.yaml)):
   `devolucao`, `consumo`, `exclusao`) gera uma linha imutável em `MovimentacaoDeCredito` na
   mesma transação que altera `Pacote.saldo`, mantendo `SUM(delta) === saldo`. ADR em
   [`docs/adr/0010-extrato-de-creditos.md`](docs/adr/0010-extrato-de-creditos.md).
+- **Idempotência em reservas:** `POST /aulas` aceita `Idempotency-Key` (escopada por conta,
+  gravada na mesma transação e válida por `IDEMPOTENCIA_DURACAO_HORAS`); reenvios do mesmo
+  pedido devolvem o `201` original sem debitar em dobro, e reuso para outro pedido responde
+  `409`. ADR em [`docs/adr/0011-idempotencia-em-reservas.md`](docs/adr/0011-idempotencia-em-reservas.md).
 
 ## Estrutura
 
@@ -326,9 +330,6 @@ Levantados na revisão final do código, em ordem aproximada de prioridade:
   duas tabelas e nas regras R3 e R4
 - **Retirar vários horários de uma vez:** a retirada (ADR 0007) é de um horário por vez;
   uma folga de uma semana inteira exige vários toques
-- **Idempotência em `POST /aulas`:** com internet instável no celular, um reenvio da mesma
-  reserva volta como `409`. Aceitar um cabeçalho `Idempotency-Key` devolveria a resposta
-  original
 - **Limites e proteção de entrada:** faltam limite global de requisições e política de CORS.
   Também versionar a API (`/v1`) e padronizar os erros no formato RFC 9457
 - **Observabilidade de negócio:** só existe a métrica de duração HTTP. Contadores de reservas,

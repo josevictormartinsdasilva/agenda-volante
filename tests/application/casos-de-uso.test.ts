@@ -4,6 +4,8 @@ import {
   AulaJaCancelada,
   AulaNaoEncontrada,
   CancelamentoNoPassado,
+  ChaveDeIdempotenciaInvalida,
+  ConflitoDeIdempotencia,
   HorarioComAulaReservada,
   HorarioForaDaGrade,
   HorarioIndisponivel,
@@ -437,5 +439,93 @@ describe('extratoDoAluno (extrato de créditos)', () => {
     const { casos } = criarAmbiente();
 
     await expect(casos.extratoDoAluno('fantasma')).rejects.toBeInstanceOf(AlunoNaoEncontrado);
+  });
+});
+
+describe('idempotência em reservarAula (Idempotency-Key)', () => {
+  it('reenvio com a mesma chave e mesmo pedido devolve a reserva original sem debitar em dobro', async () => {
+    const ambiente = criarAmbiente();
+    const aluno = await alunoComPacote(ambiente, 2);
+    await ambiente.casos.publicarDisponibilidade([H10]);
+
+    const primeira = await ambiente.casos.reservarAula(aluno.id, H10, {
+      idempotencia: { usuarioId: 'u-ana', chave: '  chave-1  ' },
+    });
+    const reenvio = await ambiente.casos.reservarAula(aluno.id, H10, {
+      idempotencia: { usuarioId: 'u-ana', chave: 'chave-1' },
+    });
+
+    expect(reenvio).toEqual(primeira);
+    expect((await ambiente.repositorios.pacotes.buscarPorAluno(aluno.id))?.saldo).toBe(1);
+    expect((await ambiente.casos.extratoDoAluno(aluno.id)).movimentacoes).toHaveLength(2); // compra + 1 reserva
+  });
+
+  it('duas reservas simultâneas com a mesma chave e mesmo pedido devolvem o mesmo resultado e debitam só 1 crédito', async () => {
+    const ambiente = criarAmbiente();
+    const aluno = await alunoComPacote(ambiente, 1);
+    await ambiente.casos.publicarDisponibilidade([H10]);
+
+    const [primeira, segunda] = await Promise.all([
+      ambiente.casos.reservarAula(aluno.id, H10, {
+        idempotencia: { usuarioId: 'u-ana', chave: 'req-simultanea' },
+      }),
+      ambiente.casos.reservarAula(aluno.id, H10, {
+        idempotencia: { usuarioId: 'u-ana', chave: 'req-simultanea' },
+      }),
+    ]);
+
+    expect(segunda).toEqual(primeira);
+    expect((await ambiente.repositorios.pacotes.buscarPorAluno(aluno.id))?.saldo).toBe(0);
+  });
+
+  it('reutilizar a mesma chave para outro horário (sequencial ou simultâneo) lança ConflitoDeIdempotencia', async () => {
+    const ambiente = criarAmbiente();
+    const aluno = await alunoComPacote(ambiente, 3);
+    await ambiente.casos.publicarDisponibilidade([H10, H11]);
+
+    const resultados = await Promise.allSettled([
+      ambiente.casos.reservarAula(aluno.id, H10, {
+        idempotencia: { usuarioId: 'u-ana', chave: 'mesma-chave' },
+      }),
+      ambiente.casos.reservarAula(aluno.id, H11, {
+        idempotencia: { usuarioId: 'u-ana', chave: 'mesma-chave' },
+      }),
+    ]);
+
+    expect(resultados.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const rejeitada = resultados.find((r) => r.status === 'rejected');
+    expect(rejeitada?.reason).toBeInstanceOf(ConflitoDeIdempotencia);
+    expect((await ambiente.repositorios.pacotes.buscarPorAluno(aluno.id))?.saldo).toBe(2);
+
+    // Também recusa de forma sequencial após já estar gravada.
+    await expect(
+      ambiente.casos.reservarAula(aluno.id, AMANHA_10H, {
+        idempotencia: { usuarioId: 'u-ana', chave: 'mesma-chave' },
+      }),
+    ).rejects.toBeInstanceOf(ConflitoDeIdempotencia);
+  });
+
+  it('recusa chave vazia e limpa apenas chaves expiradas', async () => {
+    const ambiente = criarAmbiente(new Date('2026-11-10T12:00:00.000Z'));
+    const aluno = await alunoComPacote(ambiente, 2);
+    await ambiente.casos.publicarDisponibilidade([H10, H11]);
+
+    await expect(
+      ambiente.casos.reservarAula(aluno.id, H10, {
+        idempotencia: { usuarioId: 'u-ana', chave: '   ' },
+      }),
+    ).rejects.toBeInstanceOf(ChaveDeIdempotenciaInvalida);
+
+    await ambiente.casos.reservarAula(aluno.id, H10, {
+      idempotencia: { usuarioId: 'u-ana', chave: 'k1' },
+    });
+    ambiente.relogio.agora = new Date('2026-11-11T00:00:00.000Z');
+    await ambiente.casos.reservarAula(aluno.id, H11, {
+      idempotencia: { usuarioId: 'u-ana', chave: 'k2' },
+    });
+
+    ambiente.relogio.agora = new Date('2026-11-11T12:00:00.000Z'); // k1 venceu (24 h)
+    expect(await ambiente.casos.limparChavesDeIdempotenciaExpiradas()).toBe(1);
+    expect(await ambiente.repositorios.idempotencia.buscar('u-ana', 'k2', ambiente.relogio.agora)).toBeDefined();
   });
 });
