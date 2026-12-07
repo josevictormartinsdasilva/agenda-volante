@@ -97,9 +97,9 @@ describe('aderência da API ao docs/openapi.yaml', () => {
   });
   afterEach(() => app.close());
 
-  it('o contrato tem as 22 operações da API', () => {
+  it('o contrato tem as 23 operações da API', () => {
     // Sem isto, um contrato vazio faria os testes abaixo passarem sem conferir nada.
-    expect(operacoes).toHaveLength(22);
+    expect(operacoes).toHaveLength(23);
   });
 
   it('toda operação documentada existe como rota da aplicação', async () => {
@@ -211,6 +211,8 @@ describe('aderência da API ao docs/openapi.yaml', () => {
       headers: aluno,
       payload: novoInstrutor,
     });
+    const instrutoresLista = await chamar('/instrutores', 'GET', '/instrutores', { headers: admin });
+    const instrutoresNegado = await chamar('/instrutores', 'GET', '/instrutores', { headers: aluno });
     for (let i = 0; i < 5; i++) {
       await app.inject({
         method: 'POST',
@@ -255,6 +257,8 @@ describe('aderência da API ao docs/openapi.yaml', () => {
       instrutorCriado,
       instrutorRepetido,
       instrutorPorAluno,
+      instrutoresLista,
+      instrutoresNegado,
       loginBloqueado,
       alunos,
       pacote,
@@ -371,8 +375,8 @@ describe('aderência da API ao docs/openapi.yaml', () => {
 
     // Sem isto o teste passaria mesmo que o fluxo falhasse: confirma cada caminho exercitado.
     expect(observadas.map((o) => o.resposta.statusCode)).toEqual([
-      201, 409, 201, 401, 201, 409, 403, 429, 200, 200, 204, 200, 201, 409, 422, 200, 200, 409, 403,
-      422, 200, 409, 201, 200, 404, 404, 400, 403,
+      201, 409, 201, 401, 201, 409, 403, 200, 403, 429, 200, 200, 204, 200, 201, 409, 422, 200, 200,
+      409, 403, 422, 200, 409, 201, 200, 404, 404, 400, 403,
       401, 400, 200, 403, 200, 403, 200, 403, 404, 200, 401, 403, 404, 400, 201, 204, 429, 422, 204,
       200, 200, 409, 403, 400, 403, 204, 204,
     ]);

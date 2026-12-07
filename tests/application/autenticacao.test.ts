@@ -101,13 +101,17 @@ describe('criarAdmin e cadastrarInstrutor', () => {
     await expect(autenticacao.entrar(ADMIN)).resolves.toMatchObject({ papel: 'admin', alunoId: null });
   });
 
-  it('cadastra o instrutor, que entra com o papel instrutor', async () => {
-    const { autenticacao, repositorios } = criarAmbiente();
+  it('cadastra o instrutor, que entra com o papel instrutor, e lista instrutores sem senha', async () => {
+    const { autenticacao } = criarAmbiente();
 
+    const segundo = await autenticacao.cadastrarInstrutor({
+      email: 'zeca@exemplo.com',
+      senha: 'senha-do-zeca',
+    });
     const instrutor = await autenticacao.cadastrarInstrutor(INSTRUTOR);
 
-    expect(instrutor).toEqual({ id: 'id-1', email: 'instrutor@exemplo.com' });
-    expect(await repositorios.usuarios.listarPorPapel('instrutor')).toHaveLength(1);
+    expect(instrutor).toEqual({ id: 'id-2', email: 'instrutor@exemplo.com' });
+    expect(await autenticacao.listarInstrutores()).toEqual([instrutor, segundo]);
     await expect(autenticacao.entrar(INSTRUTOR)).resolves.toMatchObject({
       papel: 'instrutor',
       alunoId: null,
