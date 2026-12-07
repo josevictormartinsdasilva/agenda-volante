@@ -209,7 +209,7 @@ Fluxo principal (contrato completo em [`docs/openapi.yaml`](docs/openapi.yaml)):
 
 | Passo | Endpoint |
 |---|---|
-| Administrador cadastra instrutor (o administrador nasce de `npm run admin:criar`) | `POST /instrutores` |
+| Administrador lista e cadastra instrutores (o administrador nasce de `npm run admin:criar`) | `GET /instrutores`, `POST /instrutores` |
 | Aluno cria a conta; todos fazem login e logout | `POST /alunos`, `POST /sessoes`, `DELETE /sessoes/atual` |
 | Qualquer conta consulta/exporta e corrige seus dados ou troca a senha; o aluno exclui a própria conta | `GET /conta/dados`, `PATCH /conta`, `POST /conta/senha`, `DELETE /conta` |
 | Instrutor gera código para o aluno que esqueceu a senha; o aluno redefine | `POST /alunos/{id}/codigo-de-redefinicao`, `POST /senha/redefinicao` |
@@ -288,7 +288,6 @@ docs/         regras de negócio, ADR, OpenAPI, SLO, desempenho, LGPD, deploy, u
 
 ## Próximos passos
 
-- Tela do administrador para cadastrar instrutores (hoje, só pela API)
 - Teste de ponta a ponta da interface no CI (Playwright): hoje o fluxo no navegador foi
   conferido à mão, num Chrome sem janela, e só as partes puras do JavaScript têm teste
 
@@ -317,9 +316,6 @@ Levantados na revisão final do código, em ordem aproximada de prioridade:
   (ADR 0002) e tem teste de concorrência, mas o smoke k6 não disputa crédito nem horário.
   Um cenário de carga com vários pedidos do mesmo aluno confirmaria o comportamento no
   Postgres sob pressão
-- **Readiness durante o encerramento:** o `/ready` continua respondendo `200` entre o
-  `SIGTERM` e o fechamento. Atrás de um balanceador, responder `503` nesse intervalo
-  tiraria a instância do rodízio antes de ela parar
 - **Fuso configurável:** `-03:00` e o cálculo de hora cheia estão fixos em
   `src/domain/horario.ts`, válidos porque `America/Fortaleza` não tem horário de verão. Ler o
   fuso da configuração e usar `Intl` ou `Temporal` removeria a premissa
