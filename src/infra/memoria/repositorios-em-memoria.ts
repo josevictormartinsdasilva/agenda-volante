@@ -5,6 +5,7 @@ import type {
   AulaRepository,
   CodigoDeRedefinicaoRepository,
   DisponibilidadeRepository,
+  MovimentacaoRepository,
   PacoteRepository,
   Repositorios,
   SessaoRepository,
@@ -14,6 +15,7 @@ import type {
   Aluno,
   Aula,
   CodigoDeRedefinicao,
+  MovimentacaoDeCredito,
   Pacote,
   Papel,
   Sessao,
@@ -200,6 +202,25 @@ class PacoteEmMemoria implements PacoteRepository {
   }
 }
 
+class MovimentacaoEmMemoria implements MovimentacaoRepository {
+  readonly tabela = new Tabela<{ mov: MovimentacaoDeCredito; seq: number }>();
+  private sequencia = 0;
+
+  async registrar(movimentacao: MovimentacaoDeCredito): Promise<void> {
+    this.tabela.linhas.set(movimentacao.id, { mov: movimentacao, seq: ++this.sequencia });
+  }
+
+  async listarDoAluno(alunoId: string): Promise<MovimentacaoDeCredito[]> {
+    return [...this.tabela.linhas.values()]
+      .filter((item) => item.mov.alunoId === alunoId)
+      .sort(
+        (a, b) =>
+          b.mov.ocorridaEm.getTime() - a.mov.ocorridaEm.getTime() || b.seq - a.seq,
+      )
+      .map((item) => item.mov);
+  }
+}
+
 class DisponibilidadeEmMemoria implements DisponibilidadeRepository {
   /** Chave: o instante em ms (o Map descarta duplicados). */
   readonly tabela = new Tabela<Date>();
@@ -270,6 +291,7 @@ export function criarRepositoriosEmMemoria(): Armazenamento {
   const sessoes = new SessaoEmMemoria();
   const codigos = new CodigoEmMemoria();
   const pacotes = new PacoteEmMemoria();
+  const movimentacoes = new MovimentacaoEmMemoria();
   const disponibilidade = new DisponibilidadeEmMemoria();
   const aulas = new AulaEmMemoria();
   const repos: Repositorios = {
@@ -278,13 +300,21 @@ export function criarRepositoriosEmMemoria(): Armazenamento {
     sessoes,
     codigos,
     pacotes,
+    movimentacoes,
     disponibilidade,
     aulas,
   };
   // O que uma transação que falha desfaz.
-  const tabelas = [alunos, usuarios, sessoes, codigos, pacotes, disponibilidade, aulas].map(
-    (r) => r.tabela,
-  );
+  const tabelas = [
+    alunos,
+    usuarios,
+    sessoes,
+    codigos,
+    pacotes,
+    movimentacoes,
+    disponibilidade,
+    aulas,
+  ].map((r) => r.tabela);
 
   // Uma transação por vez: cada uma espera a anterior terminar. Assim o retrato tirado no
   // início não apaga, ao ser restaurado, o que outra transação gravou no meio.

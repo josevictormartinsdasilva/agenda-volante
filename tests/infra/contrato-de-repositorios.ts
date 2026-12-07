@@ -278,6 +278,72 @@ export function contratoDeRepositorios(
       expect(await repos.pacotes.buscarPorAluno('ana')).toBeUndefined();
     });
 
+    it('movimentação: lista só as do aluno, da mais recente para a mais antiga, desempatando por ordem de gravação', async () => {
+      await repos.alunos.salvar({ id: 'bia', nome: 'Bia' });
+      await repos.aulas.salvar(aula('a1', H10));
+      const m1 = {
+        id: 'm1',
+        alunoId: 'ana',
+        tipo: 'compra' as const,
+        delta: 5,
+        saldoApos: 5,
+        aulaId: null,
+        ocorridaEm: H10,
+      };
+      const m2 = {
+        id: 'm2',
+        alunoId: 'ana',
+        tipo: 'reserva' as const,
+        delta: -1,
+        saldoApos: 4,
+        aulaId: 'a1',
+        ocorridaEm: H10, // mesmo instante: deve vir antes de m1
+      };
+      const m3 = {
+        id: 'm3',
+        alunoId: 'ana',
+        tipo: 'devolucao' as const,
+        delta: 1,
+        saldoApos: 5,
+        aulaId: 'a1',
+        ocorridaEm: H11,
+      };
+      const daBia = {
+        id: 'm-bia',
+        alunoId: 'bia',
+        tipo: 'compra' as const,
+        delta: 2,
+        saldoApos: 2,
+        aulaId: null,
+        ocorridaEm: H12,
+      };
+      for (const m of [m1, m2, m3, daBia]) await repos.movimentacoes.registrar(m);
+
+      expect(await repos.movimentacoes.listarDoAluno('ana')).toEqual([m3, m2, m1]);
+      expect(await repos.movimentacoes.listarDoAluno('ninguem')).toEqual([]);
+    });
+
+    it('transação: desfaz a movimentação quando o trabalho falha depois dela', async () => {
+      const falha = new Error('falha no meio');
+
+      await expect(
+        repos.emTransacao(async (tx) => {
+          await tx.movimentacoes.registrar({
+            id: 'm-desfeita',
+            alunoId: 'ana',
+            tipo: 'compra',
+            delta: 3,
+            saldoApos: 3,
+            aulaId: null,
+            ocorridaEm: H10,
+          });
+          throw falha;
+        }),
+      ).rejects.toBe(falha);
+
+      expect(await repos.movimentacoes.listarDoAluno('ana')).toEqual([]);
+    });
+
     it('pacote: debitar consome 1 crédito e devolve o saldo novo', async () => {
       await repos.pacotes.creditar('ana', 2);
 

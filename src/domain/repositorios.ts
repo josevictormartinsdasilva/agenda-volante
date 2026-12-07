@@ -2,6 +2,7 @@ import type {
   Aluno,
   Aula,
   CodigoDeRedefinicao,
+  MovimentacaoDeCredito,
   Pacote,
   Papel,
   Sessao,
@@ -83,6 +84,16 @@ export interface PacoteRepository {
   remover(alunoId: string): Promise<void>;
 }
 
+/**
+ * Livro-razão imutável (append-only) do saldo do pacote (ADR 0010). Cada registro nasce
+ * dentro da mesma transação que altera `Pacote.saldo`.
+ */
+export interface MovimentacaoRepository {
+  registrar(movimentacao: MovimentacaoDeCredito): Promise<void>;
+  /** Movimentações do aluno, da mais recente para a mais antiga (desempate por ordem de gravação). */
+  listarDoAluno(alunoId: string): Promise<MovimentacaoDeCredito[]>;
+}
+
 export interface DisponibilidadeRepository {
   /** Idempotente: publicar um horário que já existe não o duplica. */
   publicar(inicios: readonly Date[]): Promise<void>;
@@ -122,6 +133,7 @@ export interface Repositorios {
   sessoes: SessaoRepository;
   codigos: CodigoDeRedefinicaoRepository;
   pacotes: PacoteRepository;
+  movimentacoes: MovimentacaoRepository;
   disponibilidade: DisponibilidadeRepository;
   aulas: AulaRepository;
 }

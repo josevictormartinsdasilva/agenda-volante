@@ -6,6 +6,7 @@ import type {
   AulaRepository,
   CodigoDeRedefinicaoRepository,
   DisponibilidadeRepository,
+  MovimentacaoRepository,
   PacoteRepository,
   Repositorios,
   SessaoRepository,
@@ -15,6 +16,7 @@ import type {
   Aluno,
   Aula,
   CodigoDeRedefinicao,
+  MovimentacaoDeCredito,
   Pacote,
   Papel,
   Sessao,
@@ -203,6 +205,22 @@ class PacotePrisma implements PacoteRepository {
   }
 }
 
+class MovimentacaoPrisma implements MovimentacaoRepository {
+  constructor(private readonly db: Db) {}
+
+  async registrar(movimentacao: MovimentacaoDeCredito): Promise<void> {
+    await this.db.movimentacaoDeCredito.create({ data: movimentacao });
+  }
+
+  async listarDoAluno(alunoId: string): Promise<MovimentacaoDeCredito[]> {
+    const linhas = await this.db.movimentacaoDeCredito.findMany({
+      where: { alunoId },
+      orderBy: [{ ocorridaEm: 'desc' }, { sequencia: 'desc' }],
+    });
+    return linhas.map(({ sequencia: _sequencia, ...movimentacao }) => movimentacao);
+  }
+}
+
 class DisponibilidadePrisma implements DisponibilidadeRepository {
   constructor(private readonly db: Db) {}
 
@@ -286,6 +304,7 @@ function montar(db: Db): Repositorios {
     sessoes: new SessaoPrisma(db),
     codigos: new CodigoPrisma(db),
     pacotes: new PacotePrisma(db),
+    movimentacoes: new MovimentacaoPrisma(db),
     disponibilidade: new DisponibilidadePrisma(db),
     aulas: new AulaPrisma(db),
   };

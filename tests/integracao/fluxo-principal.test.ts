@@ -212,4 +212,44 @@ describe('fluxo principal pela API', () => {
       expect((await retirar(instrutor, { inicio: H11 })).statusCode).toBe(422);
     });
   });
+
+  describe('extrato de créditos', () => {
+    it('aluno consulta o próprio extrato e instrutor consulta o de qualquer aluno', async () => {
+      const aluno = await alunoComPacote(2);
+      await publicar([H10]);
+      const reserva = await reservar(aluno.headers, H10);
+      const { aula } = reserva.json<{ aula: { id: string } }>();
+
+      const doAluno = await app.inject({ method: 'GET', url: '/meu-extrato', headers: aluno.headers });
+      const doInstrutor = await app.inject({
+        method: 'GET',
+        url: `/alunos/${aluno.alunoId}/extrato`,
+        headers: instrutor,
+      });
+
+      expect(doAluno.statusCode).toBe(200);
+      expect(doInstrutor.statusCode).toBe(200);
+      expect(doAluno.json()).toEqual(doInstrutor.json());
+      expect(doAluno.json()).toMatchObject({
+        saldo: 1,
+        movimentacoes: [
+          { tipo: 'reserva', delta: -1, saldoApos: 1, aulaId: aula.id },
+          { tipo: 'compra', delta: 2, saldoApos: 2, aulaId: null },
+        ],
+      });
+    });
+
+    it('protege papéis (403) e responde 404 para aluno inexistente', async () => {
+      const aluno = await teste.comoAluno();
+
+      expect((await app.inject({ method: 'GET', url: '/meu-extrato', headers: instrutor })).statusCode).toBe(403);
+      expect(
+        (await app.inject({ method: 'GET', url: `/alunos/${aluno.alunoId}/extrato`, headers: aluno.headers }))
+          .statusCode,
+      ).toBe(403);
+      expect(
+        (await app.inject({ method: 'GET', url: '/alunos/fantasma/extrato', headers: instrutor })).statusCode,
+      ).toBe(404);
+    });
+  });
 });

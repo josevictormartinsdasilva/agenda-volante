@@ -361,7 +361,19 @@ export function criarAutenticacao(dep: DependenciasDeAutenticacao): Autenticacao
             await tx.aulas.cancelar(aula.id);
           }
         }
+        const pacote = await tx.pacotes.buscarPorAluno(alunoId);
         await tx.pacotes.remover(alunoId);
+        if (pacote && pacote.saldo > 0) {
+          await tx.movimentacoes.registrar({
+            id: dep.gerarId(),
+            alunoId,
+            tipo: 'exclusao',
+            delta: -pacote.saldo,
+            saldoApos: 0,
+            aulaId: null,
+            ocorridaEm: dep.agora(),
+          });
+        }
         await tx.alunos.salvar({ id: alunoId, nome: NOME_DE_ALUNO_REMOVIDO });
         await tx.sessoes.removerDoUsuario(usuario.id);
         await tx.codigos.remover(usuario.id);

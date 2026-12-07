@@ -570,6 +570,81 @@ paths:
         '403':
           $ref: '#/components/responses/AcessoNegado'
 
+  /meu-extrato:
+    get:
+      tags: [Alunos]
+      operationId: meuExtrato
+      summary: Extrato de créditos do aluno logado
+      description: Saldo atual e movimentações de crédito do aluno (compras, reservas, devoluções e consumos), da mais recente para a mais antiga.
+      security:
+        - tokenDeSessao: []
+        - cookieDeSessao: []
+      responses:
+        '200':
+          description: Saldo atual e movimentações
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExtratoResposta'
+              example:
+                saldo: 9
+                movimentacoes:
+                  - id: 9c4d1f2a-8b3e-4d55-9a10-2e6f1c3a8b77
+                    alunoId: 7c1f0d2e-3b44-4a8e-9a55-1f2c6d9b0a11
+                    tipo: reserva
+                    delta: -1
+                    saldoApos: 9
+                    aulaId: 5e0b9a40-6f1d-4c53-8d7a-2a9f1b3c4d55
+                    ocorridaEm: '2026-11-16T12:00:00.000Z'
+                  - id: 3f2a9c4d-1b8e-4d55-9a10-2e6f1c3a8b00
+                    alunoId: 7c1f0d2e-3b44-4a8e-9a55-1f2c6d9b0a11
+                    tipo: compra
+                    delta: 10
+                    saldoApos: 10
+                    aulaId: null
+                    ocorridaEm: '2026-11-16T11:00:00.000Z'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/AcessoNegado'
+
+  /alunos/{id}/extrato:
+    get:
+      tags: [Alunos]
+      operationId: extratoDoAluno
+      summary: Extrato de créditos de um aluno (instrutor)
+      description: Saldo atual e histórico imutável de movimentações de crédito do aluno, da mais recente para a mais antiga.
+      parameters:
+        - $ref: '#/components/parameters/AlunoId'
+      security:
+        - tokenDeSessao: []
+        - cookieDeSessao: []
+      responses:
+        '200':
+          description: Saldo atual e movimentações
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExtratoResposta'
+              example:
+                saldo: 9
+                movimentacoes:
+                  - id: 9c4d1f2a-8b3e-4d55-9a10-2e6f1c3a8b77
+                    alunoId: 7c1f0d2e-3b44-4a8e-9a55-1f2c6d9b0a11
+                    tipo: reserva
+                    delta: -1
+                    saldoApos: 9
+                    aulaId: 5e0b9a40-6f1d-4c53-8d7a-2a9f1b3c4d55
+                    ocorridaEm: '2026-11-16T12:00:00.000Z'
+        '400':
+          $ref: '#/components/responses/RequisicaoInvalida'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/AcessoNegado'
+        '404':
+          $ref: '#/components/responses/NaoEncontrado'
+
   /alunos/{id}/codigo-de-redefinicao:
     post:
       tags: [Alunos]
@@ -1006,6 +1081,42 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Aula'
+    MovimentacaoDeCredito:
+      type: object
+      required: [id, alunoId, tipo, delta, saldoApos, aulaId, ocorridaEm]
+      properties:
+        id:
+          type: string
+        alunoId:
+          type: string
+        tipo:
+          type: string
+          enum: [compra, reserva, devolucao, consumo, exclusao]
+        delta:
+          type: integer
+          description: Variação no saldo (positiva em compra/devolução, negativa em reserva/exclusão, zero em consumo R6)
+        saldoApos:
+          type: integer
+          minimum: 0
+        aulaId:
+          type:
+            - string
+            - 'null'
+          description: Identificador da aula relacionada, ou nulo em compra e exclusão de conta
+        ocorridaEm:
+          type: string
+          format: date-time
+    ExtratoResposta:
+      type: object
+      required: [saldo, movimentacoes]
+      properties:
+        saldo:
+          type: integer
+          minimum: 0
+        movimentacoes:
+          type: array
+          items:
+            $ref: '#/components/schemas/MovimentacaoDeCredito'
     LoginPedido:
       type: object
       required: [email, senha]
