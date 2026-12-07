@@ -25,6 +25,7 @@ function criarDbFalso() {
       findMany: vi.fn(),
       deleteMany: vi.fn(),
     },
+    movimentacaoDeCredito: { create: vi.fn(), findMany: vi.fn() },
     disponibilidade: { createMany: vi.fn(), findMany: vi.fn(), deleteMany: vi.fn() },
     aula: { upsert: vi.fn(), updateMany: vi.fn(), findUnique: vi.fn(), findMany: vi.fn() },
     $queryRaw: vi.fn(),
@@ -171,6 +172,29 @@ describe('adaptador Prisma', () => {
     await repos.pacotes.remover('ana');
     expect(db.pacote.findMany).toHaveBeenCalledWith();
     expect(db.pacote.deleteMany).toHaveBeenCalledWith({ where: { alunoId: 'ana' } });
+  });
+
+  it('movimentações: registra e lista por aluno em ordem decrescente sem expor sequencia', async () => {
+    const { db, repos } = criarDbFalso();
+    const mov = {
+      id: 'm1',
+      alunoId: 'ana',
+      tipo: 'compra' as const,
+      delta: 5,
+      saldoApos: 5,
+      aulaId: null,
+      ocorridaEm: H10,
+    };
+    db.movimentacaoDeCredito.findMany.mockResolvedValue([{ ...mov, sequencia: 7 }]);
+
+    await repos.movimentacoes.registrar(mov);
+    expect(await repos.movimentacoes.listarDoAluno('ana')).toEqual([mov]);
+
+    expect(db.movimentacaoDeCredito.create).toHaveBeenCalledWith({ data: mov });
+    expect(db.movimentacaoDeCredito.findMany).toHaveBeenCalledWith({
+      where: { alunoId: 'ana' },
+      orderBy: [{ ocorridaEm: 'desc' }, { sequencia: 'desc' }],
+    });
   });
 
   it('repassa qualquer outro erro sem disfarçá-lo de horário ocupado', async () => {

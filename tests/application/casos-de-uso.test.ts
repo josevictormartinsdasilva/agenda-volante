@@ -402,3 +402,40 @@ describe('retirarDisponibilidade', () => {
     }
   });
 });
+
+describe('extratoDoAluno (extrato de créditos)', () => {
+  it('registra compra, reserva, devolução (R6), consumo (R6) e devolução por retirada mantendo soma(delta) === saldo', async () => {
+    const ambiente = criarAmbiente(new Date('2026-11-10T12:00:00.000Z'));
+    const aluno = await criarAluno(ambiente, 'Ana');
+    await ambiente.casos.publicarDisponibilidade([H10, H11, AMANHA_10H]);
+
+    await ambiente.casos.registrarPacote(aluno.id, 3);
+    const r1 = await ambiente.casos.reservarAula(aluno.id, H10);
+    await ambiente.casos.cancelarAula(r1.aula.id); // >= 48 h -> devolução (+1)
+    const r2 = await ambiente.casos.reservarAula(aluno.id, AMANHA_10H);
+    await ambiente.casos.cancelarAula(r2.aula.id); // < 48 h -> consumo (0)
+    const r3 = await ambiente.casos.reservarAula(aluno.id, H11);
+    await ambiente.casos.retirarDisponibilidade(H11, { cancelarAula: true }); // retirada -> devolução (+1)
+
+    const extrato = await ambiente.casos.extratoDoAluno(aluno.id);
+
+    expect(extrato.saldo).toBe(2);
+    expect(extrato.movimentacoes.map(({ tipo, delta, saldoApos, aulaId }) => ({ tipo, delta, saldoApos, aulaId }))).toEqual([
+      { tipo: 'devolucao', delta: 1, saldoApos: 2, aulaId: r3.aula.id },
+      { tipo: 'reserva', delta: -1, saldoApos: 1, aulaId: r3.aula.id },
+      { tipo: 'consumo', delta: 0, saldoApos: 2, aulaId: r2.aula.id },
+      { tipo: 'reserva', delta: -1, saldoApos: 2, aulaId: r2.aula.id },
+      { tipo: 'devolucao', delta: 1, saldoApos: 3, aulaId: r1.aula.id },
+      { tipo: 'reserva', delta: -1, saldoApos: 2, aulaId: r1.aula.id },
+      { tipo: 'compra', delta: 3, saldoApos: 3, aulaId: null },
+    ]);
+    const soma = extrato.movimentacoes.reduce((total, m) => total + m.delta, 0);
+    expect(soma).toBe(extrato.saldo);
+  });
+
+  it('recusa aluno inexistente com AlunoNaoEncontrado', async () => {
+    const { casos } = criarAmbiente();
+
+    await expect(casos.extratoDoAluno('fantasma')).rejects.toBeInstanceOf(AlunoNaoEncontrado);
+  });
+});

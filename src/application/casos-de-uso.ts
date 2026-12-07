@@ -13,7 +13,7 @@ import { ehHoraCheia, intervaloDoDia } from '../domain/horario.js';
 import { horariosLivres } from '../domain/horarios-livres.js';
 import type { PoliticaDeCancelamento } from '../domain/politica-cancelamento.js';
 import type { Armazenamento } from '../domain/repositorios.js';
-import type { Aluno, Aula, Pacote } from '../domain/tipos.js';
+import type { Aluno, Aula, MovimentacaoDeCredito, Pacote } from '../domain/tipos.js';
 
 const MS_POR_HORA = 3_600_000;
 
@@ -48,6 +48,10 @@ export interface CasosDeUso {
   consultarAgenda(data: string): Promise<Aula[]>;
   /** As aulas do aluno (qualquer status, em ordem de início) e o saldo do pacote. */
   aulasDoAluno(alunoId: string): Promise<{ saldo: number; aulas: Aula[] }>;
+  /** Saldo atual e movimentações de crédito do aluno (mais recentes primeiro). */
+  extratoDoAluno(
+    alunoId: string,
+  ): Promise<{ saldo: number; movimentacoes: MovimentacaoDeCredito[] }>;
   /**
    * Com `solicitante`, só cancela se a aula é desse aluno; a de outro aluno responde
    * "não encontrada", para não revelar que ela existe. Sem ele (instrutor), cancela qualquer uma.
@@ -109,7 +113,19 @@ export function criarCasosDeUso(dep: Dependencias): CasosDeUso {
 
     async registrarPacote(alunoId, quantidade) {
       await exigirAluno(alunoId);
-      return repos.pacotes.creditar(alunoId, quantidade);
+      return repos.emTransacao(async (tx) => {
+        const pacote = await tx.pacotes.creditar(alunoId, quantidade);
+        await tx.movimentacoes.registrar({
+          id: dep.gerarId(),
+          alunoId,
+          tipo: 'compra',
+          delta: quantidade,
+          saldoApos: pacote.saldo,
+          aulaId: null,
+          ocorridaEm: dep.agora(),
+        });
+        return pacote;
+      });
     },
 
     async publicarDisponibilidade(inicios) {
@@ -136,7 +152,16 @@ export function criarCasosDeUso(dep: Dependencias): CasosDeUso {
         // Se o próprio aluno cancelou no meio do caminho, o crédito já foi tratado por R6.
         if (!(await tx.aulas.cancelar(aula.id))) return { aulaCancelada: null };
         // Quem desistiu do horário foi o instrutor: o crédito volta sempre, sem R6.
-        await tx.pacotes.creditar(aula.alunoId, 1);
+        const pacote = await tx.pacotes.creditar(aula.alunoId, 1);
+        await tx.movimentacoes.registrar({
+          id: dep.gerarId(),
+          alunoId: aula.alunoId,
+          tipo: 'devolucao',
+          delta: 1,
+          saldoApos: pacote.saldo,
+          aulaId: aula.id,
+          ocorridaEm: dep.agora(),
+        });
         return { aulaCancelada: { ...aula, status: 'cancelada' as const } };
       });
     },
@@ -178,7 +203,17 @@ export function criarCasosDeUso(dep: Dependencias): CasosDeUso {
         // leitura acima, e não pode retirá-lo enquanto esta reserva não termina.
         if (!(await tx.disponibilidade.travar(inicio))) throw new HorarioIndisponivel();
         await tx.aulas.salvar(aula);
-        return { aula, pacote: await tx.pacotes.debitar(alunoId) };
+        const pacote = await tx.pacotes.debitar(alunoId);
+        await tx.movimentacoes.registrar({
+          id: dep.gerarId(),
+          alunoId,
+          tipo: 'reserva',
+          delta: -1,
+          saldoApos: pacote.saldo,
+          aulaId: aula.id,
+          ocorridaEm: dep.agora(),
+        });
+        return { aula, pacote };
       });
     },
 
@@ -188,6 +223,15 @@ export function criarCasosDeUso(dep: Dependencias): CasosDeUso {
         repos.aulas.listarDoAluno(alunoId),
       ]);
       return { saldo: pacote.saldo, aulas };
+    },
+
+    async extratoDoAluno(alunoId) {
+      if (!(await repos.alunos.buscarPorId(alunoId))) throw new AlunoNaoEncontrado();
+      const [pacote, movimentacoes] = await Promise.all([
+        pacoteDoAluno(alunoId),
+        repos.movimentacoes.listarDoAluno(alunoId),
+      ]);
+      return { saldo: pacote.saldo, movimentacoes };
     },
 
     async consultarAgenda(data) {
@@ -215,6 +259,15 @@ export function criarCasosDeUso(dep: Dependencias): CasosDeUso {
         const pacote = creditoDevolvido
           ? await tx.pacotes.creditar(aula.alunoId, 1)
           : await pacoteDoAluno(aula.alunoId, tx.pacotes);
+        await tx.movimentacoes.registrar({
+          id: dep.gerarId(),
+          alunoId: aula.alunoId,
+          tipo: creditoDevolvido ? 'devolucao' : 'consumo',
+          delta: creditoDevolvido ? 1 : 0,
+          saldoApos: pacote.saldo,
+          aulaId: aula.id,
+          ocorridaEm: dep.agora(),
+        });
         return { aula: cancelada, pacote, creditoDevolvido };
       });
     },

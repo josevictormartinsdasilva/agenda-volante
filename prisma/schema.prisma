@@ -15,11 +15,12 @@ enum StatusAula {
 }
 
 model Aluno {
-  id      String   @id
-  nome    String
-  pacote  Pacote?
-  aulas   Aula[]
-  usuario Usuario?
+  id            String                  @id
+  nome          String
+  pacote        Pacote?
+  aulas         Aula[]
+  usuario       Usuario?
+  movimentacoes MovimentacaoDeCredito[]
 }
 
 enum Papel {
@@ -79,13 +80,39 @@ model Disponibilidade {
 // R3 (um aluno por horário) é garantida também pelo banco: o índice único parcial
 // `Aula_inicio_reservada_key` está na migration, pois o Prisma não o expressa aqui.
 model Aula {
-  id      String     @id
-  alunoId String
-  inicio  DateTime   @db.Timestamptz(3)
-  fim     DateTime   @db.Timestamptz(3)
-  status  StatusAula
-  aluno   Aluno      @relation(fields: [alunoId], references: [id])
+  id            String                  @id
+  alunoId       String
+  inicio        DateTime                @db.Timestamptz(3)
+  fim           DateTime                @db.Timestamptz(3)
+  status        StatusAula
+  aluno         Aluno                   @relation(fields: [alunoId], references: [id])
+  movimentacoes MovimentacaoDeCredito[]
 
   @@index([inicio])
   @@index([alunoId])
+}
+
+enum TipoMovimentacao {
+  compra
+  reserva
+  devolucao
+  consumo
+  exclusao
+}
+
+/// Registro imutável (append-only) de cada movimentação do saldo do pacote (ADR 0010).
+/// `sequencia` desempata movimentações com o mesmo instante `ocorridaEm`.
+model MovimentacaoDeCredito {
+  id         String           @id
+  sequencia  Int              @default(autoincrement())
+  alunoId    String
+  tipo       TipoMovimentacao
+  delta      Int
+  saldoApos  Int
+  aulaId     String?
+  ocorridaEm DateTime         @db.Timestamptz(3)
+  aluno      Aluno            @relation(fields: [alunoId], references: [id])
+  aula       Aula?            @relation(fields: [aulaId], references: [id])
+
+  @@index([alunoId, ocorridaEm(sort: Desc), sequencia(sort: Desc)])
 }

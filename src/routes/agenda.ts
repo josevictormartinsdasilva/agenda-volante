@@ -32,6 +32,17 @@ export function agendaRoutes(casos: CasosDeUso, guarda: Guarda) {
       return casos.aulasDoAluno(alunoId as string);
     });
 
+    app.get('/meu-extrato', { onRequest: guarda('aluno') }, async (req) => {
+      const { alunoId } = identidadeDe(req);
+      return casos.extratoDoAluno(alunoId as string);
+    });
+
+    app.get<{ Params: { id: string } }>(
+      '/alunos/:id/extrato',
+      { ...soInstrutor, schema: { params: idSchema } },
+      async (req) => casos.extratoDoAluno(req.params.id),
+    );
+
     app.post<{ Params: { id: string }; Body: { quantidade: number } }>(
       '/alunos/:id/pacote',
       {

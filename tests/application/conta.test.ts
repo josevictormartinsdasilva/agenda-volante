@@ -319,6 +319,15 @@ describe('excluirConta (aluno)', () => {
       nome: 'Aluno removido',
     });
     expect(await ambiente.repositorios.pacotes.buscarPorAluno(aluno.id)).toBeUndefined();
+    const extrato = await ambiente.casos.extratoDoAluno(aluno.id);
+    expect(extrato.saldo).toBe(0);
+    expect(extrato.movimentacoes[0]).toMatchObject({
+      tipo: 'exclusao',
+      delta: -1,
+      saldoApos: 0,
+      aulaId: null,
+    });
+    expect(extrato.movimentacoes.reduce((s, m) => s + m.delta, 0)).toBe(0);
     expect((await ambiente.repositorios.aulas.buscarPorId(futura.id))?.status).toBe('cancelada');
     expect(await ambiente.casos.consultarHorariosLivres('2026-11-20')).toEqual([H10]);
     // O histórico do que já aconteceu fica com o instrutor, sem o nome.

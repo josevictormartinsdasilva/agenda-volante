@@ -3,7 +3,7 @@
 import { ErroDaApi } from './api.js';
 import { telaConta } from './conta.js';
 import { dataHoraEmFortaleza, diaEmFortaleza, horaEmFortaleza, proximosDias } from './datas.js';
-import { api, el, estado, irPara, mensagemDe, navegacao, recarregar, seletorDeDias } from './ui.js';
+import { api, el, estado, irPara, mensagemDe, navegacao, recarregar, secaoDeExtrato, seletorDeDias } from './ui.js';
 
 /** @typedef {import('./agenda.js').Aula} Aula */
 /** @typedef {import('./ui.js').Filho} Filho */
@@ -76,6 +76,7 @@ async function telaInicio() {
         { class: 'lista' },
         anteriores.map((aula) => el('li', {}, el('span', { class: 'suave' }, dataHoraEmFortaleza(aula.inicio)))),
       ),
+    secaoDeExtrato('/meu-extrato'),
     navegacao(ITENS, '#/inicio'),
   ];
 }

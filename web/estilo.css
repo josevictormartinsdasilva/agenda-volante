@@ -351,3 +351,29 @@ input[type='search'] {
   width: 100%;
   margin-bottom: 0.75rem;
 }
+
+details.extrato summary {
+  color: var(--primaria);
+}
+
+.extrato-corpo {
+  margin-top: 0.5rem;
+}
+
+.extrato-item {
+  align-items: center;
+}
+
+.extrato-valores {
+  display: grid;
+  justify-items: end;
+  line-height: 1.2;
+}
+
+.delta-positivo {
+  color: var(--sucesso-texto);
+}
+
+.delta-negativo {
+  color: var(--perigo);
+}
