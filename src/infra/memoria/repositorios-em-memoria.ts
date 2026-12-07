@@ -99,6 +99,14 @@ class UsuarioEmMemoria implements UsuarioRepository {
     if (usuario) this.tabela.linhas.set(usuario.email, { ...usuario, senhaHash });
   }
 
+  async trocarEmail(id: string, email: string): Promise<void> {
+    const usuario = await this.buscarPorId(id);
+    if (!usuario || usuario.email === email) return;
+    if (this.tabela.linhas.has(email)) throw new EmailJaCadastrado();
+    this.tabela.linhas.delete(usuario.email);
+    this.tabela.linhas.set(email, { ...usuario, email });
+  }
+
   async remover(id: string): Promise<void> {
     const usuario = await this.buscarPorId(id);
     if (usuario) this.tabela.linhas.delete(usuario.email);

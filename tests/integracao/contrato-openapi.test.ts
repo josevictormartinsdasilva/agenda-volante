@@ -11,7 +11,7 @@ import { criarGuarda } from '../../src/routes/autorizacao.js';
 import { criarAmbiente, criarApp } from '../helpers.js';
 
 type Json = unknown;
-type Metodo = 'GET' | 'POST' | 'DELETE';
+type Metodo = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 interface Midia {
   content?: { 'application/json'?: { schema?: Json } };
 }
@@ -97,9 +97,9 @@ describe('aderência da API ao docs/openapi.yaml', () => {
   });
   afterEach(() => app.close());
 
-  it('o contrato tem as 20 operações da API', () => {
+  it('o contrato tem as 22 operações da API', () => {
     // Sem isto, um contrato vazio faria os testes abaixo passarem sem conferir nada.
-    expect(operacoes).toHaveLength(20);
+    expect(operacoes).toHaveLength(22);
   });
 
   it('toda operação documentada existe como rota da aplicação', async () => {
@@ -347,6 +347,23 @@ describe('aderência da API ao docs/openapi.yaml', () => {
         headers: novaSessao,
         payload: { senhaAtual: 'senha-nova-da-ana', novaSenha: 'mais-uma-senha' },
       }),
+      await chamar('/conta/dados', 'GET', '/conta/dados', { headers: novaSessao }),
+      await chamar('/conta', 'PATCH', '/conta', {
+        headers: novaSessao,
+        payload: { nome: 'Ana Maria' },
+      }),
+      await chamar('/conta', 'PATCH', '/conta', {
+        headers: novaSessao,
+        payload: { email: novoInstrutor.email, senhaAtual: 'mais-uma-senha' },
+      }),
+      await chamar('/conta', 'PATCH', '/conta', {
+        headers: novaSessao,
+        payload: { email: 'outra.ana@exemplo.com', senhaAtual: 'chute' },
+      }),
+      await chamar('/conta', 'PATCH', '/conta', {
+        headers: novaSessao,
+        payload: {},
+      }),
       await chamar('/conta', 'DELETE', '/conta', { headers: novaSessao, payload: { senha: 'chute' } }),
       await chamar('/conta', 'DELETE', '/conta', { headers: novaSessao, payload: { senha: 'mais-uma-senha' } }),
       await chamar('/sessoes/atual', 'DELETE', '/sessoes/atual', { headers: instrutor }),
@@ -356,7 +373,8 @@ describe('aderência da API ao docs/openapi.yaml', () => {
     expect(observadas.map((o) => o.resposta.statusCode)).toEqual([
       201, 409, 201, 401, 201, 409, 403, 429, 200, 200, 204, 200, 201, 409, 422, 200, 200, 409, 403,
       422, 200, 409, 201, 200, 404, 404, 400, 403,
-      401, 400, 200, 403, 200, 403, 200, 403, 404, 200, 401, 403, 404, 400, 201, 204, 429, 422, 204, 403, 204, 204,
+      401, 400, 200, 403, 200, 403, 200, 403, 404, 200, 401, 403, 404, 400, 201, 204, 429, 422, 204,
+      200, 200, 409, 403, 400, 403, 204, 204,
     ]);
 
     for (const { caminho, metodo, resposta } of observadas) {

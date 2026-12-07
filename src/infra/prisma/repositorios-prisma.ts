@@ -102,6 +102,15 @@ class UsuarioPrisma implements UsuarioRepository {
     await this.db.usuario.update({ where: { id }, data: { senhaHash } });
   }
 
+  async trocarEmail(id: string, email: string): Promise<void> {
+    try {
+      await this.db.usuario.update({ where: { id }, data: { email } });
+    } catch (erro) {
+      if (ehViolacaoDeUnicidade(erro)) throw new EmailJaCadastrado();
+      throw erro;
+    }
+  }
+
   async remover(id: string): Promise<void> {
     // Sessões e código de redefinição saem junto (onDelete: Cascade no schema).
     await this.db.usuario.delete({ where: { id } });

@@ -515,7 +515,95 @@ paths:
         '429':
           $ref: '#/components/responses/MuitasTentativas'
 
+  /conta/dados:
+    get:
+      tags: [Conta]
+      operationId: exportarDadosDaConta
+      summary: Exporta os dados pessoais do titular logado (LGPD)
+      description: |
+        Atende aos direitos de acesso e portabilidade (LGPD art. 18, II e V). Devolve os
+        dados da própria conta (id, e-mail, papel, nome do aluno) e, para alunos, o saldo,
+        as aulas e o extrato de créditos. Nunca inclui hash de senha, tokens nem códigos.
+      security:
+        - tokenDeSessao: []
+        - cookieDeSessao: []
+      responses:
+        '200':
+          description: Dados pessoais da conta em formato estruturado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DadosDaConta'
+              example:
+                exportadoEm: '2026-12-07T14:00:00.000Z'
+                conta:
+                  id: 2b6f0c1e-9d3a-4f5b-8c7d-6e5f4a3b2c1d
+                  email: ana@exemplo.com
+                  papel: aluno
+                  nome: Ana
+                saldo: 9
+                aulas: []
+                movimentacoes: []
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+
   /conta:
+    patch:
+      tags: [Conta]
+      operationId: atualizarConta
+      summary: Corrige nome e/ou e-mail da própria conta (LGPD)
+      description: |
+        Atende ao direito de correção (LGPD art. 18, III). O aluno pode alterar o próprio
+        nome (espaços nas pontas são removidos) e qualquer conta pode alterar o e-mail.
+        Alterar o e-mail exige `senhaAtual` (erros contam no limite do login), invalida
+        eventual código de redefinição pendente e derruba as outras sessões da conta.
+      security:
+        - tokenDeSessao: []
+        - cookieDeSessao: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AtualizacaoDeContaPedido'
+            example:
+              nome: Ana Maria
+              email: ana.maria@exemplo.com
+              senhaAtual: uma-senha-longa
+      responses:
+        '200':
+          description: Dados da conta atualizados
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PerfilDaConta'
+              example:
+                id: 2b6f0c1e-9d3a-4f5b-8c7d-6e5f4a3b2c1d
+                email: ana.maria@exemplo.com
+                papel: aluno
+                nome: Ana Maria
+        '400':
+          $ref: '#/components/responses/RequisicaoInvalida'
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          description: Senha atual incorreta ao tentar alterar o e-mail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Erro'
+              example:
+                erro: Senha incorreta
+        '409':
+          description: Já existe uma conta com esse e-mail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Erro'
+              example:
+                erro: Já existe uma conta com esse e-mail
+        '429':
+          $ref: '#/components/responses/MuitasTentativas'
     delete:
       tags: [Conta]
       operationId: excluirConta
@@ -1066,6 +1154,60 @@ components:
           type: string
           minLength: 1
           maxLength: 128
+    AtualizacaoDeContaPedido:
+      type: object
+      properties:
+        nome:
+          type: string
+          minLength: 1
+          maxLength: 120
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        senhaAtual:
+          type: string
+          minLength: 1
+          maxLength: 128
+    PerfilDaConta:
+      type: object
+      required: [id, email, papel, nome]
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        papel:
+          type: string
+          enum: [admin, instrutor, aluno]
+        nome:
+          type:
+            - string
+            - 'null'
+          description: Nome do aluno, ou nulo para instrutor e administrador
+    DadosDaConta:
+      type: object
+      required: [exportadoEm, conta, saldo, aulas, movimentacoes]
+      properties:
+        exportadoEm:
+          type: string
+          format: date-time
+        conta:
+          $ref: '#/components/schemas/PerfilDaConta'
+        saldo:
+          type:
+            - integer
+            - 'null'
+          minimum: 0
+          description: Saldo atual do pacote do aluno, ou nulo para instrutor e administrador
+        aulas:
+          type: array
+          items:
+            $ref: '#/components/schemas/Aula'
+        movimentacoes:
+          type: array
+          items:
+            $ref: '#/components/schemas/MovimentacaoDeCredito'
     RedefinicaoPedido:
       type: object
       required: [email, codigo, novaSenha]

@@ -181,6 +181,79 @@ describe('conta do aluno pela API', () => {
     });
   });
 
+  describe('GET /conta/dados e PATCH /conta (LGPD)', () => {
+    it('exporta os próprios dados do aluno e permite corrigir nome e e-mail', async () => {
+      const aluno = await teste.comoAluno('Ana');
+      const instrutor = await teste.comoInstrutor();
+      await app.inject({
+        method: 'POST',
+        url: `/alunos/${aluno.alunoId}/pacote`,
+        headers: instrutor,
+        payload: { quantidade: 3 },
+      });
+
+      const exportacao = await app.inject({
+        method: 'GET',
+        url: '/conta/dados',
+        headers: aluno.headers,
+      });
+      expect(exportacao.statusCode).toBe(200);
+      expect(exportacao.json()).toMatchObject({
+        conta: { email: aluno.email, papel: 'aluno', nome: 'Ana' },
+        saldo: 3,
+        aulas: [],
+        movimentacoes: [{ tipo: 'compra', delta: 3, saldoApos: 3 }],
+      });
+      expect(exportacao.body).not.toContain('senha');
+
+      const corrigido = await app.inject({
+        method: 'PATCH',
+        url: '/conta',
+        headers: aluno.headers,
+        payload: {
+          nome: 'Ana Paula',
+          email: 'ana.paula@exemplo.com',
+          senhaAtual: aluno.senha,
+        },
+      });
+      expect(corrigido.statusCode).toBe(200);
+      expect(corrigido.json()).toMatchObject({
+        email: 'ana.paula@exemplo.com',
+        papel: 'aluno',
+        nome: 'Ana Paula',
+      });
+      expect((await entrar('ana.paula@exemplo.com', aluno.senha)).statusCode).toBe(201);
+    });
+
+    it('recusa troca de e-mail sem senha (400), senha errada (403) e e-mail duplicado (409)', async () => {
+      const ana = await teste.comoAluno('Ana');
+      const bia = await teste.comoAluno('Bia');
+
+      const semSenha = await app.inject({
+        method: 'PATCH',
+        url: '/conta',
+        headers: ana.headers,
+        payload: { email: 'novo@exemplo.com' },
+      });
+      const senhaErrada = await app.inject({
+        method: 'PATCH',
+        url: '/conta',
+        headers: ana.headers,
+        payload: { email: 'novo@exemplo.com', senhaAtual: 'chute' },
+      });
+      const duplicado = await app.inject({
+        method: 'PATCH',
+        url: '/conta',
+        headers: ana.headers,
+        payload: { email: bia.email, senhaAtual: ana.senha },
+      });
+
+      expect(semSenha.statusCode).toBe(400);
+      expect(senhaErrada.statusCode).toBe(403);
+      expect(duplicado.statusCode).toBe(409);
+    });
+  });
+
   describe('GET /minhas-aulas', () => {
     it('o aluno vê as próprias aulas e o saldo, e não as de outro aluno', async () => {
       const instrutor = await teste.comoInstrutor();

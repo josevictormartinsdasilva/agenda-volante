@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   AcessoNegado,
+  AtualizacaoDeContaInvalida,
   CodigoInvalido,
   ContaNaoEncontrada,
+  EmailJaCadastrado,
   MuitasTentativas,
   NaoAutenticado,
+  NomeInvalido,
   SenhaIncorreta,
 } from '../../src/domain/erros.js';
 import { criarAutenticacao } from '../../src/application/autenticacao.js';
@@ -364,6 +367,134 @@ describe('excluirConta (aluno)', () => {
     await expect(
       ambiente.autenticacao.excluirConta({ usuarioId: conta.id, senha: 'senha-do-instrutor' }),
     ).rejects.toBeInstanceOf(AcessoNegado);
+  });
+});
+
+describe('exportarDados e atualizarConta (LGPD)', () => {
+  it('exporta perfil, saldo, aulas e movimentações do aluno sem senha nem token', async () => {
+    const ambiente = criarAmbiente(new Date('2026-11-10T12:00:00.000Z'));
+    const { aluno, identidade } = await anaLogada(ambiente);
+    await ambiente.casos.registrarPacote(aluno.id, 2);
+    await ambiente.casos.publicarDisponibilidade([H10]);
+    const { aula } = await ambiente.casos.reservarAula(aluno.id, H10);
+
+    const dados = await ambiente.autenticacao.exportarDados(identidade.usuarioId);
+
+    expect(dados).toMatchObject({
+      exportadoEm: new Date('2026-11-10T12:00:00.000Z'),
+      conta: { id: identidade.usuarioId, email: ANA.email, papel: 'aluno', nome: 'Ana' },
+      saldo: 1,
+      aulas: [aula],
+    });
+    expect(dados.movimentacoes).toHaveLength(2);
+    expect(JSON.stringify(dados)).not.toContain('senha');
+    expect(JSON.stringify(dados)).not.toContain('hash');
+  });
+
+  it('exporta conta de instrutor com nome e saldo nulos e listas vazias', async () => {
+    const ambiente = criarAmbiente(new Date('2026-11-10T12:00:00.000Z'));
+    const instrutor = await ambiente.autenticacao.cadastrarInstrutor({
+      email: 'instrutor@exemplo.com',
+      senha: 'senha-do-instrutor',
+    });
+
+    expect(await ambiente.autenticacao.exportarDados(instrutor.id)).toEqual({
+      exportadoEm: new Date('2026-11-10T12:00:00.000Z'),
+      conta: { id: instrutor.id, email: 'instrutor@exemplo.com', papel: 'instrutor', nome: null },
+      saldo: null,
+      aulas: [],
+      movimentacoes: [],
+    });
+  });
+
+  it('aluno atualiza o próprio nome (com trim) sem precisar de senha; recusa nome em branco', async () => {
+    const ambiente = criarAmbiente();
+    const { aluno, identidade } = await anaLogada(ambiente);
+
+    const perfil = await ambiente.autenticacao.atualizarConta({
+      usuarioId: identidade.usuarioId,
+      nome: '  Ana Clara  ',
+    });
+
+    expect(perfil).toEqual({
+      id: identidade.usuarioId,
+      email: ANA.email,
+      papel: 'aluno',
+      nome: 'Ana Clara',
+    });
+    expect(await ambiente.repositorios.alunos.buscarPorId(aluno.id)).toEqual({
+      id: aluno.id,
+      nome: 'Ana Clara',
+    });
+
+    await expect(
+      ambiente.autenticacao.atualizarConta({ usuarioId: identidade.usuarioId, nome: '   ' }),
+    ).rejects.toBeInstanceOf(NomeInvalido);
+  });
+
+  it('trocar e-mail exige senha atual, derruba outras sessões e invalida código pendente', async () => {
+    const ambiente = criarAmbiente();
+    const { aluno, sessao, identidade } = await anaLogada(ambiente);
+    const outroAparelho = await ambiente.autenticacao.entrar(ANA);
+    const { codigo } = await ambiente.autenticacao.gerarCodigoDeRedefinicao(aluno.id);
+
+    await expect(
+      ambiente.autenticacao.atualizarConta({
+        usuarioId: identidade.usuarioId,
+        email: 'nova@exemplo.com',
+      }),
+    ).rejects.toBeInstanceOf(AtualizacaoDeContaInvalida);
+
+    await expect(
+      ambiente.autenticacao.atualizarConta({
+        usuarioId: identidade.usuarioId,
+        email: 'nova@exemplo.com',
+        senhaAtual: 'chute',
+      }),
+    ).rejects.toBeInstanceOf(SenhaIncorreta);
+
+    const perfil = await ambiente.autenticacao.atualizarConta({
+      usuarioId: identidade.usuarioId,
+      email: '  Nova@Exemplo.COM ',
+      senhaAtual: ANA.senha,
+      tokenAtual: sessao.token,
+    });
+
+    expect(perfil.email).toBe('nova@exemplo.com');
+    await expect(ambiente.autenticacao.identificar(sessao.token)).resolves.toBeDefined();
+    await expect(ambiente.autenticacao.identificar(outroAparelho.token)).rejects.toBeInstanceOf(
+      NaoAutenticado,
+    );
+    await expect(
+      ambiente.autenticacao.redefinirSenha({
+        email: 'nova@exemplo.com',
+        codigo,
+        novaSenha: 'outra-senha-longa',
+      }),
+    ).rejects.toBeInstanceOf(CodigoInvalido);
+  });
+
+  it('recusa pedido vazio, nome em conta de instrutor e e-mail já em uso', async () => {
+    const ambiente = criarAmbiente();
+    const { identidade } = await anaLogada(ambiente);
+    const instrutor = await ambiente.autenticacao.cadastrarInstrutor({
+      email: 'instrutor@exemplo.com',
+      senha: 'senha-do-instrutor',
+    });
+
+    await expect(
+      ambiente.autenticacao.atualizarConta({ usuarioId: identidade.usuarioId }),
+    ).rejects.toBeInstanceOf(AtualizacaoDeContaInvalida);
+    await expect(
+      ambiente.autenticacao.atualizarConta({ usuarioId: instrutor.id, nome: 'Prof' }),
+    ).rejects.toBeInstanceOf(AtualizacaoDeContaInvalida);
+    await expect(
+      ambiente.autenticacao.atualizarConta({
+        usuarioId: identidade.usuarioId,
+        email: 'instrutor@exemplo.com',
+        senhaAtual: ANA.senha,
+      }),
+    ).rejects.toBeInstanceOf(EmailJaCadastrado);
   });
 });
 

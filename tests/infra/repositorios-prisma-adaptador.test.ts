@@ -101,18 +101,33 @@ describe('adaptador Prisma', () => {
     expect(db.sessao.deleteMany).toHaveBeenCalledWith({ where: { expiraEm: { lte: H10 } } });
   });
 
-  it('conta: busca por id e por aluno (undefined sem linha), troca a senha e remove', async () => {
+  it('conta: busca por id e por aluno (undefined sem linha), troca senha e e-mail e remove', async () => {
     const { db, repos } = criarDbFalso();
+    const falha = erroPrisma('P2025');
     db.usuario.findUnique.mockResolvedValue(null);
+    db.usuario.update
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(erroPrisma('P2002'))
+      .mockRejectedValueOnce(falha);
 
     expect(await repos.usuarios.buscarPorId('u1')).toBeUndefined();
     expect(await repos.usuarios.buscarPorAluno('ana')).toBeUndefined();
     await repos.usuarios.trocarSenha('u1', 'hash-novo');
+    await repos.usuarios.trocarEmail('u1', 'novo@exemplo.com');
+    await expect(repos.usuarios.trocarEmail('u1', 'usado@exemplo.com')).rejects.toBeInstanceOf(
+      EmailJaCadastrado,
+    );
+    await expect(repos.usuarios.trocarEmail('u1', 'erro@exemplo.com')).rejects.toBe(falha);
     await repos.usuarios.remover('u1');
 
     expect(db.usuario.findUnique).toHaveBeenCalledWith({ where: { id: 'u1' } });
     expect(db.usuario.findUnique).toHaveBeenCalledWith({ where: { alunoId: 'ana' } });
     expect(db.usuario.update).toHaveBeenCalledWith({ where: { id: 'u1' }, data: { senhaHash: 'hash-novo' } });
+    expect(db.usuario.update).toHaveBeenCalledWith({
+      where: { id: 'u1' },
+      data: { email: 'novo@exemplo.com' },
+    });
     expect(db.usuario.delete).toHaveBeenCalledWith({ where: { id: 'u1' } });
   });
 
