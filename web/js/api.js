@@ -34,7 +34,7 @@ export function gerarChaveDeIdempotencia() {
 export function criarApi(buscar) {
   return {
     /**
-     * @param {'GET' | 'POST' | 'DELETE'} metodo
+     * @param {'GET' | 'POST' | 'PATCH' | 'DELETE'} metodo
      * @param {string} caminho
      * @param {object} [corpo]
      * @param {Record<string, string>} [cabecalhos]

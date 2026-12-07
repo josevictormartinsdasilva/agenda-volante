@@ -8,7 +8,30 @@ import { api, el, estado, formulario, irPara, mensagemDe, navegacao, recarregar 
  * @returns {Promise<import('./ui.js').Filho[]>}
  */
 export async function telaConta({ papel, itensDeNavegacao }) {
+  /** @type {{ conta: { email: string, nome: string | null } }} */
+  const { conta } = await api.chamar('GET', '/conta/dados');
+  const erroExportacao = el('p', { class: 'erro', role: 'alert' });
   const erroSaida = el('p', { class: 'erro', role: 'alert' });
+
+  async function baixarDados() {
+    erroExportacao.textContent = '';
+    try {
+      const dados = await api.chamar('GET', '/conta/dados');
+      const arquivo = new Blob([JSON.stringify(dados, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(arquivo);
+      const link = /** @type {HTMLAnchorElement} */ (
+        el('a', { href: url, download: 'meus-dados-agenda-volante.json' })
+      );
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (falha) {
+      if (falha instanceof ErroDaApi && falha.status === 401) {
+        irPara('#/entrar');
+        return;
+      }
+      erroExportacao.textContent = mensagemDe(falha);
+    }
+  }
 
   async function sair() {
     erroSaida.textContent = '';
@@ -24,8 +47,45 @@ export async function telaConta({ papel, itensDeNavegacao }) {
     }
   }
 
+  const camposDeDados =
+    papel === 'aluno'
+      ? [
+          { nome: 'nome', rotulo: 'Nome', autocomplete: 'name', valor: conta.nome ?? '' },
+          { nome: 'email', rotulo: 'E-mail', tipo: 'email', autocomplete: 'email', valor: conta.email },
+          {
+            nome: 'senhaAtual',
+            rotulo: 'Senha atual (só se alterar o e-mail)',
+            tipo: 'password',
+            autocomplete: 'current-password',
+            opcional: true,
+          },
+        ]
+      : [
+          { nome: 'email', rotulo: 'E-mail', tipo: 'email', autocomplete: 'email', valor: conta.email },
+          { nome: 'senhaAtual', rotulo: 'Senha atual', tipo: 'password', autocomplete: 'current-password' },
+        ];
+
   return [
     el('h1', {}, 'Conta'),
+    el('h2', {}, 'Meus dados'),
+    formulario(camposDeDados, 'Salvar dados', async ({ nome, email, senhaAtual }) => {
+      /** @type {{ nome?: string, email?: string, senhaAtual?: string }} */
+      const pedido = {};
+      if (papel === 'aluno') pedido.nome = nome;
+      if (email) pedido.email = email;
+      if (senhaAtual) pedido.senhaAtual = senhaAtual;
+      await api.chamar('PATCH', '/conta', pedido);
+      estado.aviso = 'Dados da conta atualizados.';
+      recarregar();
+    }),
+    el('h2', {}, 'Meus dados pessoais (LGPD)'),
+    el('p', { class: 'suave' }, 'Baixe uma cópia em JSON dos seus dados cadastrais, aulas e extrato.'),
+    erroExportacao,
+    el(
+      'button',
+      { type: 'button', class: 'secundario', onclick: () => void baixarDados() },
+      'Baixar meus dados (JSON)',
+    ),
     el('h2', {}, 'Trocar senha'),
     formulario(
       [

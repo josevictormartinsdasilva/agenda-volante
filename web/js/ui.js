@@ -53,6 +53,7 @@ export function mensagemDe(erro) {
  * @property {number} [minimo] tamanho mínimo do texto
  * @property {number} [menorValor] para tipo number
  * @property {string} [valor] valor inicial
+ * @property {boolean} [opcional] quando true, não marca o campo como required
  */
 
 /**
@@ -85,7 +86,7 @@ export function formulario(campos, textoDoBotao, aoEnviar, opcoes = {}) {
             min: campo.menorValor,
             inputmode: campo.tipo === 'number' ? 'numeric' : undefined,
             value: campo.valor,
-            required: true,
+            required: !campo.opcional,
           }),
         ),
       ),
