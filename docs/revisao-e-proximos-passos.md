@@ -77,7 +77,7 @@ git checkout -b docs/validacoes-docker-e-k6
 ### Próximas evoluções de código (escolher 1 por branch — fila de `README.md`)
 - [x] **Extrato de créditos:** histórico auditável de compra, reserva, devolução e consumo de aulas (etapa 8, ADR 0010)
 - [x] **Idempotência em `POST /aulas`:** cabeçalho `Idempotency-Key` para reenvios em rede móvel instável (etapa 9, ADR 0011)
-- [ ] **Direitos LGPD na API:** alterar nome/e-mail e exportar os próprios dados
+- [x] **Direitos LGPD na API:** alterar nome/e-mail e exportar os próprios dados (etapa 10, `GET /conta/dados`, `PATCH /conta`, `docs/lgpd.md`)
 - [ ] **Tela do administrador:** cadastro de instrutores pela interface web
 - [ ] **Testes E2E no CI (Playwright):** automatizar o roteiro de aluno e instrutor no navegador
 - [ ] **Readiness `503` no `SIGTERM`:** tirar a instância do balanceador durante o encerramento

@@ -211,7 +211,7 @@ Fluxo principal (contrato completo em [`docs/openapi.yaml`](docs/openapi.yaml)):
 |---|---|
 | Administrador cadastra instrutor (o administrador nasce de `npm run admin:criar`) | `POST /instrutores` |
 | Aluno cria a conta; todos fazem login e logout | `POST /alunos`, `POST /sessoes`, `DELETE /sessoes/atual` |
-| Qualquer conta troca a própria senha; o aluno exclui a própria conta | `POST /conta/senha`, `DELETE /conta` |
+| Qualquer conta consulta/exporta e corrige seus dados ou troca a senha; o aluno exclui a própria conta | `GET /conta/dados`, `PATCH /conta`, `POST /conta/senha`, `DELETE /conta` |
 | Instrutor gera código para o aluno que esqueceu a senha; o aluno redefine | `POST /alunos/{id}/codigo-de-redefinicao`, `POST /senha/redefinicao` |
 | Aluno vê as próprias aulas, o saldo e o extrato de créditos | `GET /minhas-aulas`, `GET /meu-extrato` |
 | A interface pergunta quem está logado | `GET /sessoes/atual` |
@@ -295,8 +295,6 @@ docs/         regras de negócio, ADR, OpenAPI, SLO, desempenho, LGPD, deploy, u
 - Recuperação de senha por e-mail, sem depender do instrutor: implementar `EnvioDeCodigo`
   com um provedor, confirmar o e-mail no cadastro, limitar os pedidos e abrir
   `POST /senha/esqueci`. O caso de uso já existe (ADR 0005); depende de um domínio
-- Corrigir nome e e-mail pela API (hoje só a senha muda) e exportar os próprios dados,
-  para completar os direitos do titular em [`docs/lgpd.md`](docs/lgpd.md)
 - Limite de login compartilhado (Postgres ou Redis) quando houver mais de uma instância da
   API: hoje o contador é em memória (ADR 0004)
 - Medir o p95 de novo: o número de 13/11 é de antes da autenticação, que acrescenta uma
