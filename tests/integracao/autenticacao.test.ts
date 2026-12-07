@@ -202,6 +202,13 @@ describe('cadastro, login e autorização pela API', () => {
       expect(login.statusCode).toBe(201);
       expect(login.json()).toMatchObject({ papel: 'instrutor', alunoId: null });
 
+      const lista = await app.inject({ method: 'GET', url: '/instrutores', headers: admin });
+      expect(lista.statusCode).toBe(200);
+      expect(lista.json()).toEqual({
+        instrutores: [{ id: criado.json<{ id: string }>().id, email: NOVO.email }],
+      });
+      expect(lista.body).not.toContain('senha');
+
       const agenda = await app.inject({
         method: 'GET',
         url: '/agenda?data=2026-11-20',
@@ -232,7 +239,9 @@ describe('cadastro, login e autorização pela API', () => {
 
       for (const headers of [instrutor, aluno.headers]) {
         const resposta = await app.inject({ method: 'POST', url: '/instrutores', headers, payload: NOVO });
+        const listagem = await app.inject({ method: 'GET', url: '/instrutores', headers });
         expect(resposta.statusCode).toBe(403);
+        expect(listagem.statusCode).toBe(403);
       }
       expect(await teste.ambiente.repositorios.usuarios.buscarPorEmail(NOVO.email)).toBeUndefined();
     });

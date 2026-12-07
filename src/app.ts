@@ -40,6 +40,8 @@ const POLITICA_DE_CONTEUDO = [
 export interface OpcoesDaApp {
   /** Alimenta o `/ready`. O padrão serve para a memória, que está sempre disponível. */
   verificarArmazenamento?: () => Promise<void>;
+  /** Quando verdadeiro, `/ready` responde 503 imediatamente (drenagem no SIGTERM). */
+  estaEncerrando?: () => boolean;
   /** Onde as métricas das requisições são registradas (exposto por `buildAppDeMetricas`). */
   registroDeMetricas?: Registry;
 }
@@ -65,7 +67,9 @@ export function buildApp(
     if (!res.hasHeader('cache-control')) res.header('cache-control', 'no-store');
   });
   instrumentar(app, opcoes.registroDeMetricas ?? new Registry());
-  app.register(healthRoutes(opcoes.verificarArmazenamento ?? (async () => {})));
+  app.register(
+    healthRoutes(opcoes.verificarArmazenamento ?? (async () => {}), undefined, opcoes.estaEncerrando),
+  );
   // Declarar a propriedade antes mantém o formato do objeto de requisição estável.
   app.decorateRequest('identidade', null);
   const guarda = criarGuarda(autenticacao);

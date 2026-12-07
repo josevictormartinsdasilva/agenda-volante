@@ -4,6 +4,7 @@
 // Este arquivo só decide qual tela mostrar: as telas ficam em publicas.js (sem login),
 // aluno.js e instrutor.js; as peças comuns, em ui.js.
 
+import { telasDoAdmin } from './admin.js';
 import { ErroDaApi } from './api.js';
 import { telasDoAluno } from './aluno.js';
 import { telasDoInstrutor } from './instrutor.js';
@@ -23,48 +24,16 @@ const telasPublicas = {
 };
 
 /** @type {Record<string, Record<string, () => Promise<Filho[]>>>} */
-const telasPorPapel = { aluno: telasDoAluno, instrutor: telasDoInstrutor };
+const telasPorPapel = { admin: telasDoAdmin, aluno: telasDoAluno, instrutor: telasDoInstrutor };
 
 /** Contador sequencial para ignorar respostas de navegações antigas (corrida). */
 let navegacaoAtual = 0;
-
-/** A tela do administrador ainda não existe: ele usa a API. */
-async function telaAdmin() {
-  const erro = el('p', { class: 'erro', role: 'alert' });
-  async function sair() {
-    erro.textContent = '';
-    try {
-      await api.chamar('DELETE', '/sessoes/atual');
-      irPara('#/entrar');
-    } catch (falha) {
-      if (falha instanceof ErroDaApi && falha.status === 401) {
-        irPara('#/entrar');
-        return;
-      }
-      erro.textContent = mensagemDe(falha);
-    }
-  }
-  return [
-    el('h1', {}, 'Administrador'),
-    el('p', {}, 'A interface do administrador ainda não existe. Cadastre instrutores pela API (POST /instrutores).'),
-    erro,
-    el(
-      'button',
-      {
-        type: 'button',
-        class: 'secundario',
-        onclick: () => void sair(),
-      },
-      'Sair',
-    ),
-  ];
-}
 
 /** As telas de quem está logado, conforme o papel. Sem sessão: lança 401. */
 async function telasDaSessao() {
   /** @type {Sessao} */
   const sessao = await api.chamar('GET', '/sessoes/atual');
-  const telas = telasPorPapel[sessao.papel] ?? { '#/admin': telaAdmin };
+  const telas = telasPorPapel[sessao.papel] ?? {};
   return { telas, inicio: INICIO_POR_PAPEL[sessao.papel] };
 }
 

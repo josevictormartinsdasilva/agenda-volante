@@ -104,6 +104,8 @@ export interface Autenticacao {
   criarAdmin(dados: { email: string; senha: string }): Promise<Conta>;
   /** Conta de instrutor, criada pelo administrador. */
   cadastrarInstrutor(dados: { email: string; senha: string }): Promise<Conta>;
+  /** Lista os instrutores cadastrados, em ordem de e-mail, sem nada da senha. */
+  listarInstrutores(): Promise<Conta[]>;
   /**
    * `origem` é o IP de quem tenta (opcional: sem ele, só vale o limite por e-mail).
    * Lança `MuitasTentativas` se o e-mail ou a origem passou do limite (ADR 0004).
@@ -270,6 +272,11 @@ export function criarAutenticacao(dep: DependenciasDeAutenticacao): Autenticacao
     criarAdmin: ({ email, senha }) => criarConta('admin', email, senha),
 
     cadastrarInstrutor: ({ email, senha }) => criarConta('instrutor', email, senha),
+
+    async listarInstrutores() {
+      const usuarios = await repos.usuarios.listarPorPapel('instrutor');
+      return usuarios.map(({ id, email }) => ({ id, email }));
+    },
 
     async entrar({ email, senha, origem }) {
       const chave = normalizarEmail(email);

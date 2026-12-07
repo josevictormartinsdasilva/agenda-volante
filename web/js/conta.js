@@ -4,7 +4,7 @@ import { ErroDaApi } from './api.js';
 import { api, el, estado, formulario, irPara, mensagemDe, navegacao, recarregar } from './ui.js';
 
 /**
- * @param {{ papel: 'aluno' | 'instrutor', itensDeNavegacao: Array<[string, string]> }} opcoes
+ * @param {{ papel: 'admin' | 'aluno' | 'instrutor', itensDeNavegacao: Array<[string, string]> }} opcoes
  * @returns {Promise<import('./ui.js').Filho[]>}
  */
 export async function telaConta({ papel, itensDeNavegacao }) {

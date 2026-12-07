@@ -18,11 +18,16 @@ function comLimite(trabalho: Promise<void>, limiteMs: number): Promise<void> {
  * - `/ready` (readiness): dá para atender agora? Consulta o armazenamento; se falhar,
  *   reiniciar a API não resolve, o problema está no banco.
  */
-export function healthRoutes(verificar: () => Promise<void>, limiteMs = LIMITE_PADRAO_MS) {
+export function healthRoutes(
+  verificar: () => Promise<void>,
+  limiteMs = LIMITE_PADRAO_MS,
+  estaEncerrando: () => boolean = () => false,
+) {
   return async (app: FastifyInstance): Promise<void> => {
     app.get('/health', async () => ({ status: 'ok' }));
 
     app.get('/ready', async (req, res) => {
+      if (estaEncerrando()) return res.status(503).send({ status: 'encerrando' });
       try {
         await comLimite(verificar(), limiteMs);
         return { status: 'ok' };

@@ -47,10 +47,12 @@ const autenticacao = criarAutenticacao({
   gerarId: randomUUID,
 });
 
-// O `/ready` só responde 200 se o banco responder a uma consulta mínima.
+// O `/ready` só responde 200 se o banco responder a uma consulta mínima e a API não estiver encerrando.
+let encerrando = false;
 const registroDeMetricas = new Registry();
 const app = buildApp(config, casos, autenticacao, {
   registroDeMetricas,
+  estaEncerrando: () => encerrando,
   verificarArmazenamento: async () => {
     if (prisma) await prisma.$queryRaw`SELECT 1`;
   },
@@ -84,7 +86,9 @@ app.addHook('onClose', async () => {
   await prisma?.$disconnect();
 });
 
-encerrarAoReceberSinal(app);
+encerrarAoReceberSinal(app, process, () => {
+  encerrando = true;
+});
 
 try {
   await app.listen({ port: config.port, host: config.host });

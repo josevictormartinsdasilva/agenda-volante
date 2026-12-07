@@ -432,6 +432,29 @@ paths:
           $ref: '#/components/responses/AcessoNegado'
 
   /instrutores:
+    get:
+      tags: [Administração]
+      operationId: listarInstrutores
+      summary: Lista os instrutores cadastrados (administrador)
+      description: Contas com papel `instrutor` em ordem de e-mail, sem hash de senha.
+      security:
+        - tokenDeSessao: []
+        - cookieDeSessao: []
+      responses:
+        '200':
+          description: Instrutores cadastrados
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstrutoresResposta'
+              example:
+                instrutores:
+                  - id: 2b6f0c1e-9d3a-4f5b-8c7d-6e5f4a3b2c1d
+                    email: instrutor@exemplo.com
+        '401':
+          $ref: '#/components/responses/NaoAutenticado'
+        '403':
+          $ref: '#/components/responses/AcessoNegado'
     post:
       tags: [Administração]
       operationId: cadastrarInstrutor
@@ -1134,6 +1157,14 @@ components:
           type: string
         email:
           type: string
+    InstrutoresResposta:
+      type: object
+      required: [instrutores]
+      properties:
+        instrutores:
+          type: array
+          items:
+            $ref: '#/components/schemas/Conta'
     TrocaDeSenhaPedido:
       type: object
       required: [senhaAtual, novaSenha]

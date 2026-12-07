@@ -2,10 +2,10 @@ import { EventEmitter } from 'node:events';
 import { describe, expect, it, vi } from 'vitest';
 import { encerrarAoReceberSinal } from '../src/encerramento.js';
 
-function criarCenario(close: () => Promise<void>) {
+function criarCenario(close: () => Promise<void>, aoIniciar?: () => void) {
   const processo = Object.assign(new EventEmitter(), { exit: vi.fn() });
   const app = { close: vi.fn(close), log: { info: vi.fn(), error: vi.fn() } };
-  encerrarAoReceberSinal(app, processo);
+  encerrarAoReceberSinal(app, processo, aoIniciar);
   return { processo, app };
 }
 
@@ -32,12 +32,21 @@ describe('encerramento limpo', () => {
   });
 
   it('um segundo sinal durante o fechamento não fecha de novo', async () => {
-    const { processo, app } = criarCenario(async () => {});
+    const ordem: string[] = [];
+    const { processo, app } = criarCenario(
+      async () => {
+        ordem.push('close');
+      },
+      () => {
+        ordem.push('iniciando');
+      },
+    );
 
     processo.emit('SIGTERM');
     processo.emit('SIGINT');
     await vi.waitFor(() => expect(processo.exit).toHaveBeenCalled());
 
     expect(app.close).toHaveBeenCalledTimes(1);
+    expect(ordem).toEqual(['iniciando', 'close']);
   });
 });

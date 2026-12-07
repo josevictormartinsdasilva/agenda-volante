@@ -1,5 +1,5 @@
 import Fastify from 'fastify';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { healthRoutes } from '../src/routes/health.js';
 import { criarAmbiente, criarApp } from './helpers.js';
@@ -17,9 +17,13 @@ describe('GET /health (liveness)', () => {
 });
 
 describe('GET /ready (readiness)', () => {
-  async function appCom(verificar: () => Promise<void>, limiteMs?: number) {
+  async function appCom(
+    verificar: () => Promise<void>,
+    limiteMs?: number,
+    estaEncerrando?: () => boolean,
+  ) {
     const app = Fastify();
-    await app.register(healthRoutes(verificar, limiteMs));
+    await app.register(healthRoutes(verificar, limiteMs, estaEncerrando));
     return app;
   }
 
@@ -69,6 +73,33 @@ describe('GET /ready (readiness)', () => {
     const resposta = await app.inject({ method: 'GET', url: '/ready' });
 
     expect(resposta.statusCode).toBe(503);
+    await app.close();
+  });
+
+  it('responde 503 com status encerrando durante o desligamento, sem consultar o banco, mantendo /health em 200', async () => {
+    const verificar = vi.fn(async () => {});
+    const app = await appCom(verificar, undefined, () => true);
+
+    const pronto = await app.inject({ method: 'GET', url: '/ready' });
+    const vivo = await app.inject({ method: 'GET', url: '/health' });
+
+    expect(pronto.statusCode).toBe(503);
+    expect(pronto.json()).toEqual({ status: 'encerrando' });
+    expect(verificar).not.toHaveBeenCalled();
+    expect(vivo.statusCode).toBe(200);
+    await app.close();
+  });
+
+  it('a aplicação montada com estaEncerrando=true responde 503 em /ready', async () => {
+    const { casos, autenticacao } = criarAmbiente();
+    const app = buildApp({ logLevel: 'silent' }, casos, autenticacao, {
+      estaEncerrando: () => true,
+    });
+
+    const resposta = await app.inject({ method: 'GET', url: '/ready' });
+
+    expect(resposta.statusCode).toBe(503);
+    expect(resposta.json()).toEqual({ status: 'encerrando' });
     await app.close();
   });
 });

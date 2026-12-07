@@ -37,7 +37,11 @@ export function autenticacaoRoutes(
         res.status(201).send(await autenticacao.cadastrarAluno({ ...req.body, origem: req.ip })),
     );
 
-    // Só o administrador cria instrutor. O administrador nasce do comando `criar-admin`.
+    // Só o administrador lista e cria instrutores. O administrador nasce do comando `criar-admin`.
+    app.get('/instrutores', { onRequest: guarda('admin') }, async () => ({
+      instrutores: await autenticacao.listarInstrutores(),
+    }));
+
     app.post<{ Body: { email: string; senha: string } }>(
       '/instrutores',
       {
